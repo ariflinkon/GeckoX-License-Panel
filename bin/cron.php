@@ -1,7 +1,8 @@
 <?php
 /**
- * Scheduled maintenance. Hostinger hPanel → Advanced → Cron Jobs, every hour:
- *   /usr/bin/php /home/<user>/geckox-license/bin/cron.php
+ * Scheduled maintenance. Hostinger hPanel → Advanced → Cron Jobs, every 5 minutes (webhook retries) or at least hourly:
+ *   /usr/bin/php /home/<user>/domains/license.geckox.net/public_html/bin/cron.php
+ * - sends queued geckox.net webhooks (retries with back-off)
  * - marks ended trials as expired
  * - deletes used/expired nonces and old rate-limit buckets
  * - once a day: encrypted database backup (AES-256-CBC via OpenSSL) kept for 14 days in storage/backups
@@ -33,6 +34,9 @@ Db::q('DELETE FROM nonces WHERE expires_at < ? OR used = 1', [$now - 3600]);
 Db::q('DELETE FROM rate_limits WHERE window_start < ?', [$now - 86400]);
 Db::q('DELETE FROM api_log WHERE at < ?', [$now - 400 * 86400]);
 $purged = GeckoX\Shop::purgeOldKeys();
+GeckoX\Store::housekeeping();
+[$hooksSent, $hooksFailed] = GeckoX\Store::deliver(200);
+echo 'Webhooks sent: ' . $hooksSent . ', failed attempts: ' . $hooksFailed . PHP_EOL;
 echo 'Trials expired: ' . count($expired) . PHP_EOL . 'Period licenses ended: ' . count($ended) . PHP_EOL . 'Shop keys purged (older than 30 days): ' . $purged . PHP_EOL;
 
 // ---- daily backup

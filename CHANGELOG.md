@@ -2,6 +2,29 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.0.0] — 2026-11-29
+
+New dashboard design, geckox.net store connection, two-step sign-in. **API v1, v2 and the WooCommerce endpoint are unchanged**: no app, workbook, installation or plugin needs an update.
+
+### Added
+- **geckox.net Store API** (`/api/store/v1`): catalog, customer upsert by geckox.net account id, idempotent order delivery (device licenses, subscriptions, server trials, renewals), refunds/cancellations, customer-portal calls (license list with devices, new key, free a device slot). HMAC-signed requests with one-time nonces, per-key IP allow-list, rate limits. Contract: `docs/store-api.md`.
+- **Webhooks to geckox.net**: license/subscription/device events for store customers are queued in `webhook_outbox`, signed, sent right after the request and retried by cron with back-off. Admin → System → **geckox.net Store** manages API keys, the webhook URL and secret, a test event and the delivery log.
+- **Two-step sign-in** (TOTP authenticator app, QR code, 10 recovery codes, replay-safe). Optional per admin; Settings can require it for everyone.
+- **Global search** in the top bar (press `/`): paste a full license key to open it, or search LIC numbers, last 4 key characters, customers, mobile, e-mail, order numbers, products, devices.
+- **Notifications** bell: open reset requests, licenses ending within 7 days, trials ending within 24 hours, flagged subscriptions, security warnings, failed webhooks.
+- **New** menu in the top bar (customer, device license, trial, subscription).
+- Admin sign-in IP allow-list (Settings).
+- Migration `2026_11_29_010_store_and_security.php`: `customers.external_ref`, `api_clients`, `api_nonces`, `webhook_outbox`, `admins.totp_*`, and indexes for the overview and store look-ups.
+
+### Changed
+- **New look**: deep-green sidebar, light canvas, stat cards with change vs. previous period and sparklines, coloured category tiles, area chart, multi-colour license mix, countdown pills, period picker (7 / 30 / 90 days, this month, this year, custom). Brand colours kept. Sign-in pages have their own two-column layout. Works on phones (slide-in menu).
+- **Faster overview**: one aggregate query instead of a dozen counts; chart data grouped in the database; static assets cached for a year (versioned URLs) and compressed.
+- Sign-in form is now CSRF-protected; the session cookie uses the `__Host-` prefix over HTTPS.
+- Forms ignore a second click for a few seconds (no double-issued keys).
+- Unexpected errors in the admin show a short page with a reference instead of a blank page.
+- `Db::tx()` is re-entrant (nested transactions join the outer one).
+- Backups now include plans, subscriptions, shop orders, API keys and the webhook log; restoring an older backup no longer empties tables it does not contain.
+
 ## [1.3.0] — 2026-11-19
 
 Admin dashboard refactor: GeckoX branding, products grouped by category (now including Desktop Software and Android Apps), one product list everywhere, simpler customer workflow. **API v1 and v2 are unchanged** (no request, response or token changes).

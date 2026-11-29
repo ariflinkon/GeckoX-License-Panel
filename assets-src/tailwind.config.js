@@ -21,6 +21,18 @@ module.exports = {
           ink: '#13201A',     // primary text and headings
           muted: '#5E7068',   // labels, helper text, inactive icons
           danger: '#DC2626',  // Delete buttons and delete confirmations only
+          night: '#0A3A2B',   // sidebar background (deep brand green)
+          night2: '#0D4634',  // sidebar hover / gradient end
+          leaf: '#16A06A',    // active sidebar pill, chart line "activations"
+          teal: '#14A89A',    // chart: fixed-period licenses
+          sky: '#3B8BEB',     // chart: verifications / subscriptions, cloud tiles
+          skysoft: '#EAF3FD',
+          sun: '#F29A1B',     // chart: trials, warnings that are not errors
+          sunsoft: '#FFF4E6',
+          coral: '#F26B4E',   // chart: suspended / revoked
+          coralsoft: '#FDEEEA',
+          leafsoft: '#E8F7EF',
+          paper: '#F4F7F5',   // page background
         },
       },
       fontFamily: {
@@ -29,6 +41,7 @@ module.exports = {
       boxShadow: {
         soft: '0 1px 2px rgba(15, 80, 55, 0.04), 0 10px 30px -18px rgba(15, 80, 55, 0.22)',
         lift: '0 2px 4px rgba(15, 80, 55, 0.06), 0 18px 40px -20px rgba(15, 80, 55, 0.35)',
+        card: '0 1px 2px rgba(16, 40, 30, 0.05), 0 4px 16px -8px rgba(16, 40, 30, 0.10)',
       },
     },
   },

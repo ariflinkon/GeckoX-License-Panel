@@ -23,6 +23,8 @@ if ($base !== '' && str_starts_with($path, $base)) {
 
 if (rtrim($path, '/') === GeckoX\Shop::PATH) {
     GeckoX\Shop::handle($method);
+} elseif (str_starts_with($path, GeckoX\Store::PREFIX . '/')) {
+    GeckoX\Store::handle($method, $path);
 } elseif (str_starts_with($path, '/api/v2/')) {
     GeckoX\LicenseV2::handle($method, $path);
 } elseif (str_starts_with($path, '/api/')) {

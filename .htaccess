@@ -1,4 +1,7 @@
-# GeckoX License Platform: send every request to the public/ folder (the subdomain root is this folder)
+# GeckoX License Platform: the subdomain root is this folder; every request is served from public/.
+Options -Indexes
 RewriteEngine On
+# Never serve repository or tooling files (deployed from Git)
+RewriteRule (^|/)\.(git|github|env) - [F,L]
 RewriteCond %{REQUEST_URI} !^/public/
 RewriteRule ^(.*)$ public/$1 [L]

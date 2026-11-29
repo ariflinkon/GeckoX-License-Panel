@@ -106,17 +106,32 @@ final class Db
         return self::q('UPDATE ' . $table . ' SET ' . implode(', ', $parts) . ' WHERE ' . $where, array_merge(array_values($set), $p))->rowCount();
     }
 
-    /** Write transaction. SQLite takes the write lock up front (BEGIN IMMEDIATE); MySQL uses row locks via lockRow(). */
+    private static int $depth = 0;
+
+    /**
+     * Write transaction. SQLite takes the write lock up front (BEGIN IMMEDIATE); MySQL uses row locks via lockRow().
+     * Re-entrant: a tx() inside another tx() joins the outer one (an exception still rolls back everything).
+     */
     public static function tx(callable $fn): mixed
     {
         $pdo = self::pdo();
+        if (self::$depth > 0) {
+            self::$depth++;
+            try {
+                return $fn();
+            } finally {
+                self::$depth--;
+            }
+        }
         if (self::isSqlite()) {
             $pdo->exec('BEGIN IMMEDIATE');
         } else {
             $pdo->beginTransaction();
         }
+        self::$depth = 1;
         try {
             $r = $fn();
+            self::$depth = 0;
             if (self::isSqlite()) {
                 $pdo->exec('COMMIT');
             } else {
@@ -124,6 +139,7 @@ final class Db
             }
             return $r;
         } catch (\Throwable $e) {
+            self::$depth = 0;
             if (self::isSqlite()) {
                 $pdo->exec('ROLLBACK');
             } else {
@@ -249,6 +265,7 @@ final class Util
             'action' => $action, 'detail' => $detail ? json_encode($detail, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
             'ip' => self::ip(), 'request_id' => self::requestId(),
         ]);
+        Store::onEvent($action, $licenseId, $customerId);                  // geckox.net webhook, store customers only
     }
 
     public static function security(string $severity, string $kind, array $detail = [], ?int $adminId = null): void

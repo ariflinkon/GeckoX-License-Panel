@@ -10,7 +10,7 @@ if (PHP_SAPI !== 'cli') {
     exit(1);
 }
 define('GECKOX_APP_ROOT', dirname(__DIR__));
-foreach (['Core', 'LicenseService', 'Api', 'Auth', 'View', 'Admin', 'Installer', 'Migrator', 'Subscriptions', 'LicenseV2', 'Portal', 'AdminV2'] as $f) {
+foreach (['Core', 'LicenseService', 'Api', 'Auth', 'View', 'Admin', 'Installer', 'Migrator', 'Subscriptions', 'LicenseV2', 'Portal', 'AdminV2', 'Catalog', 'Shop', 'Backup', 'Store', 'TwoFactor', 'AdminTools'] as $f) {
     require GECKOX_APP_ROOT . '/app/' . $f . '.php';
 }
 $o = getopt('', ['db-dsn:', 'db-user::', 'db-pass::', 'app-url:', 'base-path::', 'admin-email:', 'admin-name:', 'admin-password:', 'mail-from::',

@@ -45,7 +45,8 @@ final class Auth
             return;
         }
         $secure = (bool) Config::get('require_https', true);
-        session_name('gx_admin');
+        // __Host- cookies are only accepted over HTTPS, for this exact host and path "/" (no subdomain can set or read them)
+        session_name($secure ? '__Host-gx_admin' : 'gx_admin');
         session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => $secure, 'httponly' => true, 'samesite' => 'Strict']);
         ini_set('session.use_strict_mode', '1');
         ini_set('session.use_only_cookies', '1');
@@ -84,6 +85,11 @@ final class Auth
         if (!$u) {
             Http::redirect('/admin/login');
         }
+        $path = (string) strtok((string) ($_SERVER['REQUEST_URI'] ?? ''), '?');
+        if (Util::setting('require_2fa', '0') === '1' && TwoFactor::ready() && !TwoFactor::enabled($u) && !str_starts_with($path, Http::url('/admin/account'))) {
+            Http::flash('Two-step sign-in is required for every admin on this panel. Set it up below to continue.', 'error');
+            Http::redirect('/admin/account');
+        }
         if (!self::can($u, $perm)) {
             Util::security('warning', 'admin.forbidden', ['perm' => $perm, 'path' => $_SERVER['REQUEST_URI'] ?? ''], (int) $u['id']);
             Http::forbidden();
@@ -121,6 +127,45 @@ final class Auth
         if (password_needs_rehash($u['password_hash'], PASSWORD_ARGON2ID)) {
             Db::update('admins', ['password_hash' => self::hash($password)], 'id = ?', [(int) $u['id']]);
         }
+        if (TwoFactor::ready() && TwoFactor::enabled($u)) {
+            // Password is right; the session is not signed in until the 6-digit code is checked too.
+            self::start();
+            session_regenerate_id(true);
+            $_SESSION = ['pending_2fa' => (int) $u['id'], 'pending_at' => $now, 'pending_tries' => 0, 'csrf' => bin2hex(random_bytes(32))];
+            Util::security('info', 'admin.password_ok_2fa_pending', [], (int) $u['id']);
+
+            return ['pending_2fa' => true];
+        }
+
+        return self::finishLogin($u);
+    }
+
+    /** Second step: the code from the authenticator app (or a recovery code). */
+    public static function attempt2fa(string $code): string|array
+    {
+        self::start();
+        $id = (int) ($_SESSION['pending_2fa'] ?? 0);
+        if ($id === 0 || Util::now() - (int) ($_SESSION['pending_at'] ?? 0) > 300) {
+            self::logout();
+            return 'expired';
+        }
+        if (++$_SESSION['pending_tries'] > 5 || !Util::rateLimit('login2fa:' . $id, 10, 900)) {
+            Util::security('warning', 'admin.2fa_too_many', [], $id);
+            self::logout();
+            return 'expired';
+        }
+        $u = Db::one('SELECT * FROM admins WHERE id = ? AND status = ?', [$id, 'active']);
+        if (!$u || !TwoFactor::check($u, $code)) {
+            Util::security('warning', 'admin.2fa_failed', [], $id);
+            return 'That code is not right. Use the current 6-digit code from your app, or a recovery code.';
+        }
+
+        return self::finishLogin($u);
+    }
+
+    private static function finishLogin(array $u): array
+    {
+        $now = Util::now();
         self::start();
         session_regenerate_id(true);
         $_SESSION = ['admin_id' => (int) $u['id'], 'login_at' => $now, 'last_seen' => $now, 'csrf' => bin2hex(random_bytes(32)),

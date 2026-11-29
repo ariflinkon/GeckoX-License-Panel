@@ -11,7 +11,8 @@ namespace GeckoX;
 final class Backup
 {
     /** Tables saved in a backup, in restore order (parents before children). */
-    public const TABLES = ['settings', 'admins', 'products', 'customers', 'licenses', 'devices', 'reset_requests', 'events', 'security_log'];
+    public const TABLES = ['settings', 'admins', 'products', 'plans', 'customers', 'licenses', 'subscriptions', 'devices', 'reset_requests', 'shop_orders',
+        'api_clients', 'webhook_outbox', 'events', 'security_log'];
 
     private static function key(): string
     {
@@ -26,7 +27,11 @@ final class Backup
     {
         $dump = ['created_at' => Util::now(), 'format' => 1, 'tables' => []];
         foreach (self::TABLES as $t) {
-            $dump['tables'][$t] = Db::all("SELECT * FROM $t");
+            try {
+                $dump['tables'][$t] = Db::all("SELECT * FROM $t");
+            } catch (\PDOException) {
+                // table not created yet on this installation (database update pending)
+            }
         }
         $key = self::key();
         $iv = random_bytes(16);
@@ -60,15 +65,19 @@ final class Backup
         return $dump;
     }
 
-    /** Replaces the backed-up tables with the backup content in one transaction (all or nothing). */
+    /**
+     * Replaces the backed-up tables with the backup content in one transaction (all or nothing).
+     * Only tables that are in the backup are touched, so an older backup never empties a newer table.
+     */
     public static function restore(array $dump): array
     {
         $counts = [];
-        Db::tx(function () use ($dump, &$counts) {
-            foreach (array_reverse(self::TABLES) as $t) {
+        $tables = array_values(array_filter(self::TABLES, fn ($t) => array_key_exists($t, $dump['tables'])));
+        Db::tx(function () use ($dump, $tables, &$counts) {
+            foreach (array_reverse($tables) as $t) {
                 Db::q("DELETE FROM $t");
             }
-            foreach (self::TABLES as $t) {
+            foreach ($tables as $t) {
                 $rows = $dump['tables'][$t] ?? [];
                 foreach ($rows as $row) {
                     Db::insert($t, $row);

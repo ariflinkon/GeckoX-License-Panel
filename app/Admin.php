@@ -22,16 +22,23 @@ final class Admin
             return;
         }
         $path = rtrim($path, '/') ?: '/admin';
-        if ($method === 'POST' && !in_array($path, ['/admin/login', '/admin/forgot', '/admin/reset'], true)) {
-            Auth::checkCsrf();
+        $allow = array_filter(array_map('trim', explode(',', Util::setting('admin_ip_allowlist', ''))));
+        if ($allow && !in_array(Util::ip(), $allow, true)) {
+            Util::security('warning', 'admin.ip_refused', ['path' => $path]);
+            http_response_code(403);
+            echo 'Not available from this network.';
+            return;
         }
-        if ($method === 'POST' && in_array($path, ['/admin/forgot', '/admin/reset'], true)) {
-            Auth::checkCsrf();
+        if ($method === 'POST') {
+            Auth::checkCsrf();                         // every form, including sign-in (stops login CSRF)
         }
         try {
             match ($method . ' ' . $path) {
                 'GET /admin/login' => self::loginForm(),
                 'POST /admin/login' => self::login(),
+                'GET /admin/login/verify' => self::verifyForm(),
+                'POST /admin/login/verify' => self::verify(),
+                'POST /admin/account/2fa' => self::twoFactor(),
                 'POST /admin/logout' => self::logout(),
                 'GET /admin/forgot' => self::forgotForm(),
                 'POST /admin/forgot' => self::forgot(),
@@ -72,7 +79,7 @@ final class Admin
                 'POST /admin/settings/save' => self::settingsSave(),
                 'GET /admin/account' => self::account(),
                 'POST /admin/account/password' => self::accountPassword(),
-                default => AdminV2::handle($method, $path) ? null : self::notFound(),
+                default => AdminV2::handle($method, $path) || AdminTools::handle($method, $path) ? null : self::notFound(),
             };
         } catch (ApiError $e) {
             Http::flash($e->getMessage(), 'error');
@@ -83,6 +90,13 @@ final class Admin
                 exit;
             }
             Http::redirect('/admin');
+        } catch (\Throwable $e) {
+            error_log('[admin ' . Util::requestId() . '] ' . $e);
+            if (!headers_sent()) {
+                http_response_code(500);
+            }
+            echo V::page('Something went wrong', V::card('<p class="text-sm">The page could not be shown. Nothing was changed by this error. If it keeps happening, send this reference to the developer: <code class="gx-code">' .
+                V::e(Util::requestId()) . '</code></p><p class="mt-4">' . V::btnLink('/admin', [], 'Back to Overview', 'secondary') . '</p>'), Auth::user());
         }
     }
 
@@ -103,11 +117,11 @@ final class Admin
         if (Auth::user()) {
             Http::redirect('/admin');
         }
-        $body = '<div class="mx-auto mt-10 max-w-sm">' . ($err ? '<div class="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">' . V::e($err) . '</div>' : '') .
-            V::card(V::form('/admin/login', V::input('email', 'E-mail', Http::post('email'), 'email', ['required' => true, 'autocomplete' => 'username']) .
-                V::input('password', 'Password', '', 'password', ['required' => true, 'autocomplete' => 'current-password']) . V::button('Sign in') .
-                '<p class="text-sm"><a class="gx-link" href="' . V::e(Http::url('/admin/forgot')) . '">Forgot password?</a></p>')) . '</div>';
-        echo V::page('GeckoX License Admin', $body, null);
+        $body = ($err ? '<div class="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">' . V::e($err) . '</div>' : '') .
+            V::form('/admin/login', V::input('email', 'E-mail', Http::post('email'), 'email', ['required' => true, 'autocomplete' => 'username', 'autofocus' => true]) .
+                V::input('password', 'Password', '', 'password', ['required' => true, 'autocomplete' => 'current-password']) .
+                '<div class="flex items-center justify-between gap-3 pt-1">' . V::button('Sign in') . '<a class="gx-link text-sm" href="' . V::e(Http::url('/admin/forgot')) . '">Forgot password?</a></div>');
+        echo V::page('Sign in', $body, null, 'Use your GeckoX admin account.');
     }
 
     private static function login(): void
@@ -116,6 +130,36 @@ final class Admin
         $r = Auth::attempt(Http::post('email'), (string) ($_POST['password'] ?? ''));
         if (is_string($r)) {
             self::loginForm($r);
+            return;
+        }
+        if (isset($r['pending_2fa'])) {
+            Http::redirect('/admin/login/verify');
+        }
+        Http::redirect('/admin');
+    }
+
+    private static function verifyForm(string $err = ''): void
+    {
+        Auth::start();
+        if (empty($_SESSION['pending_2fa'])) {
+            Http::redirect('/admin/login');
+        }
+        $body = ($err ? '<div class="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">' . V::e($err) . '</div>' : '') .
+            V::form('/admin/login/verify', V::input('code', 'Code', '', 'text', ['required' => true, 'autocomplete' => 'one-time-code', 'inputmode' => 'numeric', 'autofocus' => true, 'maxlength' => '16', 'placeholder' => '123 456'],
+                'Lost your phone? Type one of your recovery codes (like abcde-12345) instead.') . V::button('Verify and sign in') .
+                '<p class="text-sm"><a class="gx-link" href="' . V::e(Http::url('/admin/login')) . '">Start again</a></p>');
+        echo V::page('Two-step sign-in', $body, null, 'Open your authenticator app and enter the 6-digit code for GeckoX License.');
+    }
+
+    private static function verify(): void
+    {
+        $r = Auth::attempt2fa(Http::post('code'));
+        if ($r === 'expired') {
+            Http::flash('Sign-in timed out or too many wrong codes. Enter your password again.', 'error');
+            Http::redirect('/admin/login');
+        }
+        if (is_string($r)) {
+            self::verifyForm($r);
             return;
         }
         Http::redirect('/admin');
@@ -133,9 +177,9 @@ final class Admin
 
     private static function forgotForm(): void
     {
-        $body = '<div class="mx-auto mt-10 max-w-sm">' . V::card(V::form('/admin/forgot', '<p class="text-sm text-gx-muted">Enter your admin e-mail. If it exists, a reset link valid for 30 minutes is sent.</p>' .
-            V::input('email', 'E-mail', '', 'email', ['required' => true]) . V::button('Send reset link'))) . '</div>';
-        echo V::page('Reset password', $body, null);
+        $body = V::form('/admin/forgot', V::input('email', 'E-mail', '', 'email', ['required' => true]) . V::button('Send reset link') .
+            '<p class="text-sm"><a class="gx-link" href="' . V::e(Http::url('/admin/login')) . '">Back to sign in</a></p>');
+        echo V::page('Reset password', $body, null, 'Enter your admin e-mail. If it exists, a reset link valid for 30 minutes is sent.');
     }
 
     private static function forgot(): void
@@ -158,9 +202,9 @@ final class Admin
     private static function resetForm(): void
     {
         $t = Http::get('token');
-        $body = '<div class="mx-auto mt-10 max-w-sm">' . V::card(V::form('/admin/reset', '<input type="hidden" name="token" value="' . V::e($t) . '">' .
+        $body = V::form('/admin/reset', '<input type="hidden" name="token" value="' . V::e($t) . '">' .
             V::input('password', 'New password (12+ characters, letters and numbers)', '', 'password', ['required' => true, 'autocomplete' => 'new-password']) .
-            V::button('Set password'))) . '</div>';
+            V::button('Set password'));
         echo V::page('Choose a new password', $body, null);
     }
 
@@ -183,13 +227,88 @@ final class Admin
         Http::redirect('/admin/login');
     }
 
-    private static function account(): void
+    private static function account(string $setupSecret = '', array $recovery = []): void
     {
         $u = Auth::require('view');
-        $body = V::card(V::form('/admin/account/password', V::input('current', 'Current password', '', 'password', ['required' => true, 'autocomplete' => 'current-password']) .
+        $pw = V::card(V::form('/admin/account/password', V::input('current', 'Current password', '', 'password', ['required' => true, 'autocomplete' => 'current-password']) .
             V::input('password', 'New password (12+ characters, letters and numbers)', '', 'password', ['required' => true, 'autocomplete' => 'new-password']) .
-            V::button('Change password'), 'max-w-md space-y-4'), 'Change password');
-        self::out('My account', $body, $u);
+            V::button('Change password'), 'max-w-md space-y-4'), 'Change password', '', 'key');
+        $tf = '';
+        if (TwoFactor::ready()) {
+            $on = TwoFactor::enabled($u);
+            if ($recovery) {
+                $list = '<ul class="grid grid-cols-2 gap-2 font-mono text-sm">' . implode('', array_map(fn ($c) => '<li class="rounded-lg bg-gx-paper px-3 py-2">' . V::e($c) . '</li>', $recovery)) . '</ul>';
+                $inner = '<div class="gx-hint mb-4">Two-step sign-in is on. Save these 10 recovery codes somewhere safe (password manager or printed). Each works once if you lose your phone. They are shown only now.</div>' .
+                    '<div class="max-w-md">' . $list . '<div class="mt-4">' . V::copyBox(implode("\n", $recovery), 'sm', 'Copy all codes') . '</div></div>';
+            } elseif ($setupSecret !== '') {
+                $uri = TwoFactor::uri($setupSecret, (string) $u['email']);
+                $inner = '<div class="grid gap-6 md:grid-cols-[220px_1fr]"><div class="grid h-[220px] w-[220px] place-items-center rounded-2xl border border-gx-line bg-white p-3" data-qr="' . V::e($uri) . '">' .
+                    '<span class="text-xs text-gx-muted">Loading QR code…</span></div><div class="space-y-4"><ol class="list-decimal space-y-1 pl-5 text-sm text-gx-muted">' .
+                    '<li>Open Google Authenticator, Microsoft Authenticator, 1Password or any TOTP app.</li><li>Scan the QR code, or type the key below.</li><li>Enter the 6-digit code the app shows.</li></ol>' .
+                    V::copyBox(trim(chunk_split($setupSecret, 4, ' ')), 'sm', 'Copy key') .
+                    V::form('/admin/account/2fa', '<input type="hidden" name="do" value="confirm"><div class="flex flex-wrap items-end gap-3"><div class="w-48">' .
+                        V::input('code', '6-digit code', '', 'text', ['required' => true, 'inputmode' => 'numeric', 'autocomplete' => 'one-time-code', 'maxlength' => '7']) . '</div>' . V::button('Turn on') . '</div>') .
+                    '</div></div><script src="' . V::e(Http::url('/assets/qrcode.js')) . '" defer></script>';
+            } elseif ($on) {
+                $left = count(json_decode((string) ($u['recovery_codes'] ?? '[]'), true) ?: []);
+                $inner = '<p class="mb-4 flex items-center gap-2 text-sm"><span class="gx-tag">On</span> since ' . V::e(Util::dt((int) $u['totp_enabled_at'])) . ' · ' . $left . ' recovery code(s) left.</p>' .
+                    V::form('/admin/account/2fa', '<input type="hidden" name="do" value="disable"><p class="text-sm text-gx-muted">To turn it off or get new recovery codes, confirm with your password and a current code.</p>' .
+                        '<div class="grid gap-3 sm:grid-cols-2">' . V::input('current', 'Password', '', 'password', ['required' => true, 'autocomplete' => 'current-password']) .
+                        V::input('code', 'Code from your app', '', 'text', ['required' => true, 'inputmode' => 'numeric', 'autocomplete' => 'one-time-code']) . '</div>' .
+                        '<div class="flex flex-wrap gap-2"><button class="gx-btn gx-btn-secondary" name="also" value="codes">New recovery codes</button>' . V::button('Turn off two-step sign-in', 'danger-outline') . '</div>', 'max-w-xl space-y-4');
+            } else {
+                $inner = '<p class="mb-4 max-w-2xl text-sm text-gx-muted">With two-step sign-in, a stolen password alone is not enough: signing in also needs the 6-digit code from an app on your phone. Strongly recommended for every Super Admin.</p>' .
+                    V::form('/admin/account/2fa', '<input type="hidden" name="do" value="setup">' . V::button('Set up two-step sign-in'), '');
+            }
+            $tf = '<div id="two-step">' . V::card($inner, 'Two-step sign-in', '', 'lock') . '</div>';
+        }
+        echo V::page('My account', $tf . $pw, $u, V::e($u['email']) . ' · ' . V::e(Auth::ROLES[$u['role']] ?? $u['role']));
+    }
+
+    private static function twoFactor(): void
+    {
+        Auth::start();
+        $u = Auth::user() ?? Http::redirect('/admin/login');
+        if (!TwoFactor::ready()) {
+            throw new ApiError('VALIDATION', 'Apply the database update first (System → Database Updates).');
+        }
+        switch (Http::post('do')) {
+            case 'setup':
+                $_SESSION['totp_setup'] = TwoFactor::newSecret();
+                self::account($_SESSION['totp_setup']);
+                return;
+            case 'confirm':
+                $secret = (string) ($_SESSION['totp_setup'] ?? '');
+                $step = $secret !== '' ? TwoFactor::verify($secret, Http::post('code')) : null;
+                if ($step === null) {
+                    Http::flash('That code did not match. Check the time on your phone and try the newest code.', 'error');
+                    $secret !== '' ? self::account($secret) : Http::redirect('/admin/account');
+                    return;
+                }
+                [$plain, $hashes] = TwoFactor::recoveryCodes();
+                Db::update('admins', ['totp_secret_enc' => Crypto::seal($secret, 'totp'), 'totp_enabled_at' => Util::now(), 'totp_last_step' => $step, 'recovery_codes' => $hashes, 'updated_at' => Util::now()], 'id = ?', [(int) $u['id']]);
+                unset($_SESSION['totp_setup']);
+                Util::security('warning', 'admin.2fa_enabled', [], (int) $u['id']);
+                self::account('', $plain);
+                return;
+            case 'disable':
+                if (!password_verify((string) ($_POST['current'] ?? ''), $u['password_hash']) || !TwoFactor::check($u, Http::post('code'))) {
+                    Util::security('warning', 'admin.2fa_change_refused', [], (int) $u['id']);
+                    throw new ApiError('VALIDATION', 'Password or code is not right.');
+                }
+                if (Http::post('also') === 'codes') {
+                    [$plain, $hashes] = TwoFactor::recoveryCodes();
+                    Db::update('admins', ['recovery_codes' => $hashes], 'id = ?', [(int) $u['id']]);
+                    Util::security('info', 'admin.2fa_codes_renewed', [], (int) $u['id']);
+                    self::account('', $plain);
+                    return;
+                }
+                Db::update('admins', ['totp_secret_enc' => null, 'totp_enabled_at' => 0, 'totp_last_step' => 0, 'recovery_codes' => null, 'updated_at' => Util::now()], 'id = ?', [(int) $u['id']]);
+                Util::security('warning', 'admin.2fa_disabled', [], (int) $u['id']);
+                Http::flash('Two-step sign-in is off.');
+                Http::redirect('/admin/account');
+        }
+        Http::redirect('/admin/account');
     }
 
     private static function accountPassword(): void
@@ -210,119 +329,232 @@ final class Admin
     }
 
     // ================================================================== overview
+    /** Quick periods for the overview picker: key => [label, days back (0 = special)]. */
+    private const RANGES = ['7d' => ['Last 7 days', 7], '30d' => ['Last 30 days', 30], '90d' => ['Last 90 days', 90], 'month' => ['This month', 0], 'year' => ['This year', 0]];
+
+    /** [from, to, label, key] for the overview from ?range= or ?from=&to=. */
+    private static function period(): array
+    {
+        $now = Util::now();
+        $tz = new \DateTimeZone((string) Config::get('display_timezone', 'Asia/Dhaka'));
+        $today = (new \DateTimeImmutable('now', $tz))->setTime(0, 0);
+        $key = Http::get('range');
+        if (Http::get('from') !== '' || Http::get('to') !== '') {
+            $from = self::dateParam('from', $now - 29 * 86400);
+            $to = min($now, self::dateParam('to', $now, true));
+            if ($from > $to) {
+                [$from, $to] = [$to - 86400, $from];
+            }
+
+            return [$from, $to, Util::dt($from, false) . ' – ' . Util::dt($to, false), 'custom'];
+        }
+        $key = isset(self::RANGES[$key]) ? $key : '30d';
+        $from = match ($key) {
+            'month' => $today->modify('first day of this month')->getTimestamp(),
+            'year' => $today->setDate((int) $today->format('Y'), 1, 1)->getTimestamp(),
+            default => $today->modify('-' . (self::RANGES[$key][1] - 1) . ' days')->getTimestamp(),
+        };
+
+        return [$from, $now, self::RANGES[$key][0], $key];
+    }
+
     private static function overview(): void
     {
         $u = Auth::require('view');
-        $from = self::dateParam('from', Util::now() - 29 * 86400);
-        $to = self::dateParam('to', Util::now(), true);
+        [$from, $to, $periodLabel, $rangeKey] = self::period();
+        $span = max(86400, $to - $from);
+        $pFrom = $from - $span;
         $now = Util::now();
         $c = fn(string $sql, array $p = []) => (int) Db::val($sql, $p);
-        $paid = "l.type IN ('lifetime','term')";
-        $activePaid = $c("SELECT COUNT(*) FROM licenses l WHERE $paid AND l.status = 'active' AND (l.type = 'lifetime' OR l.expires_at = 0 OR l.expires_at > ?)", [$now]);
+
+        // One pass over licenses for every headline number (was a dozen separate COUNTs).
+        $L = Db::one("SELECT
+            SUM(CASE WHEN type IN ('lifetime','term') AND status = 'active' AND (type = 'lifetime' OR expires_at = 0 OR expires_at > :n1) THEN 1 ELSE 0 END) AS active_paid,
+            SUM(CASE WHEN type = 'trial' THEN 1 ELSE 0 END) AS trials_total,
+            SUM(CASE WHEN type = 'trial' AND trial_started_at > 0 THEN 1 ELSE 0 END) AS trials_activated,
+            SUM(CASE WHEN type = 'trial' AND status = 'converted' THEN 1 ELSE 0 END) AS converted,
+            SUM(CASE WHEN type = 'trial' AND status = 'active' AND (trial_expires_at = 0 OR trial_expires_at > :n2) THEN 1 ELSE 0 END) AS active_trials,
+            SUM(CASE WHEN type = 'term' AND status = 'active' AND expires_at > :n3 AND expires_at <= :n4 THEN 1 ELSE 0 END) AS expiring,
+            SUM(CASE WHEN type = 'lifetime' AND status = 'active' THEN 1 ELSE 0 END) AS mix_lifetime,
+            SUM(CASE WHEN type = 'term' AND status = 'active' THEN 1 ELSE 0 END) AS mix_term,
+            SUM(CASE WHEN type = 'subscription' AND status = 'active' THEN 1 ELSE 0 END) AS mix_sub,
+            SUM(CASE WHEN status IN ('suspended','revoked') THEN 1 ELSE 0 END) AS mix_stopped,
+            SUM(CASE WHEN status = 'expired' THEN 1 ELSE 0 END) AS mix_ended,
+            SUM(CASE WHEN type = 'lifetime' THEN 1 ELSE 0 END) AS all_lifetime
+            FROM licenses", ['n1' => $now, 'n2' => $now, 'n3' => $now, 'n4' => $now + 30 * 86400]) ?? [];
+        $L = array_map('intval', $L);
         $activeSubs = $c("SELECT COUNT(DISTINCT s.license_id) FROM subscriptions s JOIN licenses l ON l.id = s.license_id WHERE l.status = 'active' AND s.status = 'active' AND s.grace_until >= ?", [$now]);
-        $trialsTotal = $c("SELECT COUNT(*) FROM licenses WHERE type = 'trial'");
-        $trialsActivated = $c("SELECT COUNT(*) FROM licenses WHERE type = 'trial' AND trial_started_at > 0");
-        $converted = $c("SELECT COUNT(*) FROM licenses WHERE type = 'trial' AND status = 'converted'");
-        $activeTrials = $c("SELECT COUNT(*) FROM licenses WHERE type = 'trial' AND status = 'active' AND (trial_expires_at = 0 OR trial_expires_at > ?)", [$now]);
-        $expiring = $c("SELECT COUNT(*) FROM licenses WHERE type = 'term' AND status = 'active' AND expires_at > ? AND expires_at <= ?", [$now, $now + 30 * 86400]);
-        $kpis = [
-            ['Customers', $c('SELECT COUNT(*) FROM customers'), 'green', 'users', ''],
-            ['Active paid licenses', $activePaid, 'green', 'key', 'Excel, Desktop and Android · lifetime and fixed period'],
-            ['Active subscriptions', $activeSubs, 'green', 'refresh', 'Cloud Server and Self-Hosted'],
-            ['Active trials', $activeTrials, 'green', 'clock', $trialsTotal . ' issued in total'],
-            ['Trial → paid', $trialsActivated ? round(100 * $converted / $trialsActivated, 1) . '%' : '–', 'slate', 'trend', $converted . ' of ' . $trialsActivated . ' activated trials'],
-            ['Ending in 30 days', $expiring, $expiring ? 'amber' : 'slate', 'alert', 'fixed-period licenses to renew'],
-        ];
-        $grid = '<div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">';
-        foreach ($kpis as [$l, $v, $t, $i, $sub]) {
-            $grid .= V::kpi($l, $v, $t, $i, $sub);
+        $customers = $c('SELECT COUNT(*) FROM customers');
+
+        // Change against the previous period of the same length, and a daily sparkline, for each headline card.
+        $pct = function (string $sql) use ($c, $from, $to, $pFrom): ?float {
+            $cur = $c($sql, [$from, $to]);
+            $prev = $c($sql, [$pFrom, $from - 1]);
+            return $prev === 0 ? ($cur === 0 ? 0.0 : null) : 100 * ($cur - $prev) / $prev;
+        };
+        $qCust = 'SELECT COUNT(*) FROM customers WHERE created_at BETWEEN ? AND ?';
+        $qPaid = "SELECT COUNT(*) FROM licenses WHERE type IN ('lifetime','term') AND created_at BETWEEN ? AND ?";
+        $qSubs = 'SELECT COUNT(*) FROM subscriptions WHERE created_at BETWEEN ? AND ?';
+        $qTrial = "SELECT COUNT(*) FROM licenses WHERE type = 'trial' AND created_at BETWEEN ? AND ?";
+        $spark = fn(string $sql) => self::daily($sql, $from, $to);
+        $stats = '<div class="mb-6 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">' .
+            V::stat('Customers', $customers, 'green', 'users', $pct($qCust), $spark('SELECT created_at AS at FROM customers WHERE created_at BETWEEN ? AND ?'), Http::url('/admin/customers')) .
+            V::stat('Active paid licenses', $L['active_paid'] ?? 0, 'leaf', 'wallet', $pct($qPaid), $spark("SELECT created_at AS at FROM licenses WHERE type IN ('lifetime','term') AND created_at BETWEEN ? AND ?"), Http::url('/admin/licenses')) .
+            V::stat('Active subscriptions', $activeSubs, 'sky', 'cloud', $pct($qSubs), $spark('SELECT created_at AS at FROM subscriptions WHERE created_at BETWEEN ? AND ?'), Http::url('/admin/subscriptions')) .
+            V::stat('Active trials', $L['active_trials'] ?? 0, 'sun', 'bolt', $pct($qTrial), $spark("SELECT created_at AS at FROM licenses WHERE type = 'trial' AND created_at BETWEEN ? AND ?"), Http::url('/admin/trials')) .
+            '</div>';
+
+        $act = $L['trials_activated'] ?? 0;
+        $conv = $L['converted'] ?? 0;
+        $rate = $act ? 100 * $conv / $act : 0;
+        $exp = $L['expiring'] ?? 0;
+        $calendar = '<svg class="hidden h-24 w-24 shrink-0 sm:block" viewBox="0 0 96 96" aria-hidden="true"><rect x="14" y="20" width="66" height="62" rx="12" class="fill-white"/><rect x="14" y="20" width="66" height="20" rx="10" class="fill-gx-coral"/><rect x="14" y="30" width="66" height="10" class="fill-gx-coral"/>' .
+            '<rect x="28" y="12" width="7" height="16" rx="3.5" class="fill-[#F59A84]"/><rect x="59" y="12" width="7" height="16" rx="3.5" class="fill-[#F59A84]"/>';
+        foreach ([0, 1, 2] as $row) {
+            foreach ([0, 1, 2, 3] as $col) {
+                $calendar .= '<rect x="' . (23 + $col * 13) . '" y="' . (47 + $row * 11) . '" width="8" height="6" rx="2" class="' . ($row === 1 && $col === 2 ? 'fill-gx-coral' : 'fill-[#FBD5C8]') . '"/>';
+            }
         }
-        $grid .= '</div>';
+        $calendar .= '</svg>';
+        $pair = '<div class="mb-6 grid gap-5 lg:grid-cols-2">' .
+            '<a href="' . V::e(Http::url('/admin/conversions')) . '" class="gx-card !mb-0 flex items-center gap-5 transition hover:shadow-lift"><span class="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-gx-leafsoft text-gx-green">' .
+            '<span class="grid h-9 w-9 place-items-center rounded-full bg-gx-green text-white">' . V::icon('tick', 'h-5 w-5') . '</span></span><div class="min-w-0 flex-1"><div class="text-sm font-semibold text-gx-ink">Trial → paid</div>' .
+            '<div class="mt-0.5 text-[30px] font-bold leading-tight text-gx-ink">' . ($act ? V::e(round($rate, 1)) . '%' : '–') . '</div><div class="text-sm text-gx-muted">' . $conv . ' of ' . $act . ' activated trials</div>' .
+            '<div class="mt-3 max-w-md">' . V::progress($rate, 'forest', 'h-2') . '</div></div></a>' .
+            '<a href="' . V::e(Http::url('/admin/licenses', ['ending' => '30'])) . '" class="flex items-center gap-5 rounded-2xl border border-[#FBE3C4] bg-gradient-to-r from-gx-sunsoft to-[#FFEFE6] p-5 shadow-card transition hover:shadow-lift sm:p-6">' .
+            '<span class="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-[#FFE7C7] text-gx-sun">' . V::icon('clock', 'h-7 w-7') . '</span><div class="min-w-0 flex-1"><div class="text-sm font-semibold text-gx-ink">Ending in 30 days</div>' .
+            '<div class="mt-0.5 text-[30px] font-bold leading-tight text-gx-ink">' . $exp . '</div><div class="text-sm text-gx-muted">fixed-period licenses to renew</div></div>' . $calendar . '</a></div>';
 
         // One tile per product category: products, licenses in use, where to go next.
-        $cats = '<div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">';
-        foreach (Catalog::CATEGORIES as $cat => [$label, , $desc, $icon]) {
+        $tones = [Catalog::EXCEL => 'leaf', Catalog::DESKTOP => 'sky', Catalog::ANDROID => 'leaf', Catalog::CLOUD => 'sky', Catalog::SELF_HOSTED => 'coral'];
+        $icons = [Catalog::EXCEL => 'sheet', Catalog::DESKTOP => 'monitor', Catalog::ANDROID => 'android', Catalog::CLOUD => 'cloud', Catalog::SELF_HOSTED => 'server'];
+        $cats = '<div class="mb-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">';
+        foreach (Catalog::CATEGORIES as $cat => [$label]) {
             [$w] = Catalog::licenseWhere($cat);
             $n = $c("SELECT COUNT(*) FROM licenses l JOIN products p ON p.id = l.product_id WHERE $w AND l.status = 'active'");
             $prods = count(Catalog::products($cat, true));
-            $cats .= '<a href="' . V::e(Http::url('/admin/products', ['cat' => $cat])) . '" class="gx-choice">' .
-                '<div class="mb-3 flex items-center justify-between"><span class="grid h-10 w-10 place-items-center rounded-xl bg-gx-mint text-gx-green">' . V::icon($icon, 'h-5 w-5') . '</span>' .
-                V::icon('chevron', 'h-4 w-4 text-gx-muted') . '</div><div class="font-semibold text-gx-ink">' . V::e($label) . '</div>' .
-                '<div class="mt-0.5 text-xs text-gx-muted">' . $prods . ' product(s) · ' . $n . ' active license(s)</div></a>';
+            $cats .= '<a href="' . V::e(Http::url('/admin/products', ['cat' => $cat])) . '" class="gx-choice !p-5">' .
+                '<div class="mb-4 flex items-center justify-between"><span class="gx-tile-icon gx-tone-' . $tones[$cat] . '">' . V::icon($icons[$cat], 'h-6 w-6') . '</span>' .
+                V::icon('chevron', 'h-5 w-5 text-gx-muted') . '</div><div class="font-semibold text-gx-ink">' . V::e($label) . '</div>' .
+                '<div class="mt-1 text-sm leading-snug text-gx-muted">' . $prods . ' product' . ($prods === 1 ? '' : 's') . '<br>' . $n . ' active license' . ($n === 1 ? '' : 's') . '</div></a>';
         }
         $cats .= '</div>';
 
-        $filter = '<form method="get" class="gx-card flex flex-wrap items-end gap-3 !p-4">' .
-            V::input('from', 'From', date('Y-m-d', $from), 'date') . V::input('to', 'To', date('Y-m-d', $to), 'date') . V::button('Apply period', 'secondary') .
+        $filter = '<form method="get" class="mb-6 flex flex-wrap items-end gap-3">' .
+            '<div class="w-44">' . V::input('from', 'From', self::ymd($from), 'date') . '</div><div class="w-44">' . V::input('to', 'To', self::ymd($to), 'date') . '</div>' . V::button('Apply period') .
             '<span class="ml-auto self-center text-xs text-gx-muted">Charts show ' . V::e(Util::dt($from, false)) . ' – ' . V::e(Util::dt($to, false)) . '</span></form>';
-        $act = self::daily("SELECT at FROM events WHERE action IN ('device.activated') AND at BETWEEN ? AND ?", $from, $to);
-        $ver = self::daily("SELECT at FROM api_log WHERE endpoint IN ('verify','refresh') AND result = 'ok' AND at BETWEEN ? AND ?", $from, $to);
-        $tri = self::daily("SELECT created_at AS at FROM licenses WHERE type = 'trial' AND created_at BETWEEN ? AND ?", $from, $to);
-        $trend = V::card(V::area([['Activations', $act, 'green'], ['Verifications', $ver, 'muted'], ['Trials issued', $tri, 'amber']], 'ov'), 'Activity');
+
+        $actS = self::daily("SELECT at FROM events WHERE action = 'device.activated' AND at BETWEEN ? AND ?", $from, $to);
+        $verS = self::daily("SELECT at FROM api_log WHERE endpoint IN ('verify','refresh') AND result = 'ok' AND at BETWEEN ? AND ?", $from, $to);
+        $triS = self::daily("SELECT created_at AS at FROM licenses WHERE type = 'trial' AND created_at BETWEEN ? AND ?", $from, $to);
+        $trend = V::card(V::area([['Activations', $actS, 'green'], ['Verifications', $verS, 'sky'], ['Trials issued', $triS, 'amber']], 'ov'), 'Activity',
+            '<span class="gx-chip">' . V::e($periodLabel) . '</span>', 'chart', 'xl:col-span-2');
         $mix = V::card(V::donut([
-            ['Lifetime', $c("SELECT COUNT(*) FROM licenses WHERE type = 'lifetime' AND status = 'active'"), 'forest'],
-            ['Fixed period', $c("SELECT COUNT(*) FROM licenses WHERE type = 'term' AND status = 'active'"), 'green'],
-            ['Subscriptions', $c("SELECT COUNT(*) FROM licenses WHERE type = 'subscription' AND status = 'active'"), 'accent'],
-            ['Active trials', $activeTrials, 'muted'],
-            ['Suspended / revoked', $c("SELECT COUNT(*) FROM licenses WHERE status IN ('suspended','revoked')"), 'amber'],
-            ['Ended', $c("SELECT COUNT(*) FROM licenses WHERE status = 'expired'"), 'line'],
-        ], 'licenses'), 'License mix');
+            ['Lifetime', $L['mix_lifetime'] ?? 0, 'forest'],
+            ['Fixed period', $L['mix_term'] ?? 0, 'teal'],
+            ['Subscriptions', $L['mix_sub'] ?? 0, 'sky'],
+            ['Active trials', $L['active_trials'] ?? 0, 'amber'],
+            ['Suspended / revoked', $L['mix_stopped'] ?? 0, 'coral'],
+            ['Ended', $L['mix_ended'] ?? 0, 'rose'],
+        ], 'licenses'), 'License mix', '', 'pie');
+        $tt = $L['trials_total'] ?? 0;
         $funnel = V::card(V::hbars([
-            ['Trials issued', $trialsTotal, 'muted'],
-            ['Trials activated', $trialsActivated, 'accent', $trialsTotal ? round(100 * $trialsActivated / $trialsTotal) . '%' : ''],
-            ['Converted to paid', $converted, 'green', $trialsTotal ? round(100 * $converted / $trialsTotal) . '%' : ''],
+            ['Trials issued', $tt, 'forest'],
+            ['Trials activated', $act, 'forest', $tt ? round(100 * $act / $tt) . '%' : ''],
+            ['Converted to paid', $conv, 'forest', $tt ? round(100 * $conv / $tt) . '%' : ''],
         ]), 'Trial funnel');
-        $periods = [['Lifetime', $c("SELECT COUNT(*) FROM licenses WHERE type = 'lifetime'"), 'forest']];
+        $periods = [['Lifetime', $L['all_lifetime'] ?? 0, 'forest']];
+        $byTerm = [];
+        foreach (Db::all("SELECT term_months, COUNT(*) AS n FROM licenses WHERE type = 'term' GROUP BY term_months") as $r) {
+            $byTerm[(int) $r['term_months']] = (int) $r['n'];
+        }
         foreach (LicenseService::TERM_MONTHS as $m) {
-            $periods[] = [LicenseService::monthsLabel($m), $c("SELECT COUNT(*) FROM licenses WHERE type = 'term' AND term_months = ?", [$m]), 'green'];
+            $periods[] = [LicenseService::monthsLabel($m), $byTerm[$m] ?? 0, 'forest'];
         }
         $byPeriod = V::card(V::hbars($periods), 'Device licenses by period');
         $soon = Db::all("SELECT l.id, l.public_id, l.type, l.expires_at, l.trial_expires_at, c.name FROM licenses l JOIN customers c ON c.id = l.customer_id
             WHERE l.status = 'active' AND ((l.type = 'term' AND l.expires_at > ? AND l.expires_at <= ?) OR (l.type = 'trial' AND l.trial_expires_at > ? AND l.trial_expires_at <= ?))
-            ORDER BY CASE WHEN l.type = 'term' THEN l.expires_at ELSE l.trial_expires_at END LIMIT 8", [$now, $now + 30 * 86400, $now, $now + 86400]);
+            ORDER BY CASE WHEN l.type = 'term' THEN l.expires_at ELSE l.trial_expires_at END LIMIT 6", [$now, $now + 30 * 86400, $now, $now + 86400]);
         $items = '';
         foreach ($soon as $r) {
             $left = ($r['type'] === 'term' ? (int) $r['expires_at'] : (int) $r['trial_expires_at']) - $now;
-            $items .= '<li class="flex items-center justify-between gap-3 rounded-lg border border-gx-line px-3 py-2"><div class="min-w-0"><div class="truncate text-sm font-medium text-gx-ink">' . V::e($r['name']) . '</div>' .
-                '<div class="text-xs">' . V::link('/admin/licenses/view', ['id' => $r['id']], $r['public_id']) . ' ' . V::badge($r['type']) . '</div></div>' .
-                '<span class="shrink-0 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">' . V::e(self::remaining($left)) . '</span></li>';
+            $items .= '<li class="flex items-center justify-between gap-3 rounded-xl border border-gx-line px-3.5 py-2.5"><div class="min-w-0"><div class="truncate text-sm font-semibold text-gx-ink">' . V::e($r['name']) . '</div>' .
+                '<div class="whitespace-nowrap text-sm">' . V::link('/admin/licenses/view', ['id' => $r['id']], $r['public_id']) . '</div><div class="text-xs text-gx-muted">' . V::e($r['type'] === 'term' ? 'fixed period' : 'trial') . '</div></div>' .
+                '<span class="gx-left ' . ($r['type'] === 'trial' ? 'gx-left-soon' : 'gx-left-later') . '">' . V::e(self::remaining($left)) . '</span></li>';
         }
-        $expList = V::card($items ? '<ul class="space-y-2">' . $items . '</ul>' : '<p class="text-sm text-gx-muted">Nothing ends in the next 30 days.</p>', 'Ending soon');
-        $events = array_map(fn($e) => [V::e(Util::dt($e['at'])), V::e(str_replace(['.', '_'], ' ', $e['action'])), $e['license_id'] ? V::link('/admin/licenses/view', ['id' => $e['license_id']], (string) $e['public_id']) : '', V::json($e['detail'])],
-            Db::all("SELECT e.*, l.public_id FROM events e LEFT JOIN licenses l ON l.id = e.license_id ORDER BY e.id DESC LIMIT 10"));
-        $recent = V::card(V::table(['Time', 'Event', 'License', 'Detail'], $events, 'No activity yet.'), 'Recent activity');
+        $expList = V::card($items ? '<ul class="space-y-2.5">' . $items . '</ul>' : '<p class="text-sm text-gx-muted">Nothing ends in the next 30 days.</p>', 'Ending soon');
+        $events = array_map(fn($e) => [V::e(Util::dt($e['at'])),
+            '<div class="font-medium">' . V::e(ucfirst(str_replace(['.', '_'], ' ', $e['action']))) . '</div><div class="mt-0.5 line-clamp-2 max-w-[340px] text-gx-muted">' . V::json($e['detail']) . '</div>',
+            $e['license_id'] ? '<span class="whitespace-nowrap">' . V::link('/admin/licenses/view', ['id' => $e['license_id']], (string) $e['public_id']) . '</span>' : ''],
+            Db::all("SELECT e.*, l.public_id FROM events e LEFT JOIN licenses l ON l.id = e.license_id ORDER BY e.at DESC, e.id DESC LIMIT 6"));
+        $recent = V::card(V::table(['Time', 'Event', 'License'], $events, 'No activity yet.'), 'Recent activity', V::viewAll('/admin/activations'), 'clock');
         $sec = '';
         if (Auth::can($u, 'logs.security')) {
-            $rows = array_map(fn($r) => [V::e(Util::dt($r['at'])), V::badge($r['severity']), V::e($r['kind']), V::e($r['ip'])],
-                Db::all("SELECT * FROM security_log WHERE severity <> 'info' ORDER BY id DESC LIMIT 8"));
-            $sec = V::card(V::table(['Time', 'Severity', 'Event', 'IP'], $rows, 'No recent security events.'), 'Security events');
+            $rows = array_map(fn($r) => [V::e(Util::dt($r['at'])), V::badge($r['severity']), V::e($r['kind'])],
+                Db::all("SELECT * FROM security_log WHERE severity <> 'info' ORDER BY id DESC LIMIT 6"));
+            $sec = V::card(V::table(['Time', 'Severity', 'Event'], $rows, 'No recent security events.'), 'Security events', V::viewAll('/admin/security'), 'shieldok');
         }
-        $quick = Auth::can($u, 'customers.edit') ? '<div class="mb-6 flex flex-wrap gap-2">' .
-            V::btnLink('/admin/customers/edit', [], 'New customer', 'primary', 'plus') .
-            V::btnLink('/admin/customers', [], 'Assign a product to a customer', 'secondary', 'key') . '</div>' : '';
-        self::out('Overview', $quick . $grid . $cats . $filter .
-            '<div class="grid gap-6 xl:grid-cols-3"><div class="xl:col-span-2">' . $trend . '</div>' . $mix . '</div>' .
-            '<div class="grid gap-6 lg:grid-cols-3">' . $funnel . $byPeriod . $expList . '</div>' .
-            '<div class="grid gap-6 xl:grid-cols-2">' . $recent . $sec . '</div>', $u);
+        $menu = '';
+        foreach (self::RANGES as $k => [$label]) {
+            $menu .= '<a href="' . V::e(Http::url('/admin', ['range' => $k])) . '"' . ($k === $rangeKey ? ' class="font-semibold !text-gx-green"' : '') . '>' . V::e($label) . '</a>';
+        }
+        $picker = '<details class="gx-menu"><summary class="gx-btn gx-btn-secondary">' . V::icon('calendar', 'h-4 w-4 text-gx-muted') . V::e($periodLabel) . V::icon('down', 'h-4 w-4 text-gx-muted') . '</summary>' .
+            '<div class="gx-pop w-52">' . $menu . '</div></details>';
+        $first = strtok(trim((string) $u['name']), ' ') ?: '';
+
+        echo V::page('Overview', $stats . $pair . $cats . $filter .
+            '<div class="grid gap-x-6 xl:grid-cols-3">' . $trend . $mix . '</div>' .
+            '<div class="grid gap-x-6 lg:grid-cols-3">' . $funnel . $byPeriod . $expList . '</div>' .
+            '<div class="grid gap-x-6 xl:grid-cols-2">' . $recent . $sec . '</div>', $u,
+            'Welcome back' . ($first !== '' ? ', ' . V::e($first) : '') . '. Here is what is happening with your licenses.', $picker);
     }
 
+    /**
+     * Counts per day for the chart (per week past ~2 months, per month past ~14 months), in the display time zone.
+     * $sql selects a column named "at" between two bound timestamps.
+     */
     private static function daily(string $sql, int $from, int $to): array
     {
         $tz = new \DateTimeZone((string) Config::get('display_timezone', 'Asia/Dhaka'));
+        $days = (int) ceil(($to - $from) / 86400);
+        [$step, $fmt] = $days <= 62 ? ['+1 day', 'j M'] : ($days <= 430 ? ['+1 week', 'j M'] : ['+1 month', 'M Y']);
         $out = [];
+        $starts = [];
         $d = (new \DateTimeImmutable('@' . $from))->setTimezone($tz)->setTime(0, 0);
-        $end = (new \DateTimeImmutable('@' . $to))->setTimezone($tz);
-        while ($d <= $end && count($out) < 62) {                 // one point per calendar day, today included
-            $out[$d->format('d/m')] = 0;
-            $d = $d->modify('+1 day');
+        if ($step === '+1 week') {
+            $d = $d->modify('monday this week');
+        } elseif ($step === '+1 month') {
+            $d = $d->modify('first day of this month');
         }
-        foreach (Db::all($sql, [$from, $to]) as $r) {
-            $key = (new \DateTimeImmutable('@' . (int) $r['at']))->setTimezone($tz)->format('d/m');
-            if (isset($out[$key])) {
-                $out[$key]++;
+        $end = (new \DateTimeImmutable('@' . $to))->setTimezone($tz);
+        while ($d <= $end && count($out) < 120) {
+            $out[$d->format($fmt)] = 0;
+            $starts[] = [$d->getTimestamp(), $d->format($fmt)];
+            $d = $d->modify($step);
+        }
+        // Group by day inside the database (api_log can hold a year of verifications), then fold days into buckets.
+        $origin = $starts ? $starts[0][0] : $from;
+        $perDay = Db::all('SELECT ((t.at - ?) - ((t.at - ?) % 86400)) / 86400 AS d, COUNT(*) AS n FROM (' . $sql . ') t WHERE t.at >= ? GROUP BY d', [$origin, $origin, $from, $to, $origin]);
+        foreach ($perDay as $r) {
+            $at = $origin + (int) $r['d'] * 86400;
+            $key = null;
+            foreach ($starts as [$ts, $label]) {        // last bucket that starts at or before this day
+                if ($ts > $at) {
+                    break;
+                }
+                $key = $label;
+            }
+            if ($key !== null) {
+                $out[$key] += (int) $r['n'];
             }
         }
         return $out;
+    }
+
+    /** Y-m-d in the display time zone (for date inputs). */
+    private static function ymd(int $ts): string
+    {
+        return (new \DateTimeImmutable('@' . $ts))->setTimezone(new \DateTimeZone((string) Config::get('display_timezone', 'Asia/Dhaka')))->format('Y-m-d');
     }
 
     private static function dateParam(string $k, int $default, bool $endOfDay = false): int
@@ -430,7 +662,8 @@ final class Admin
         $u = Auth::require('view');
         $c = Db::one('SELECT * FROM customers WHERE id = ?', [Http::int('id')]) ?? throw new ApiError('NOT_FOUND', 'Customer not found', 404);
         $info = V::facts(['Contact' => $c['name'], 'Business' => $c['pharmacy_name'], 'Mobile' => $c['mobile'], 'E-mail' => $c['email'], 'District' => $c['district'],
-            'Purchase ref' => $c['purchase_ref'], 'Address' => $c['address'], 'Notes' => $c['notes'], 'Added' => Util::dt($c['created_at'])]);
+            'Purchase ref' => $c['purchase_ref'], 'Address' => $c['address'], 'Notes' => $c['notes'], 'Added' => Util::dt($c['created_at'])]
+            + (!empty($c['external_ref']) ? ['geckox.net account' => substr((string) $c['external_ref'], strlen(Store::SOURCE) + 1)] : []));
         $actions = '';
         if (Auth::can($u, 'licenses.create')) {
             $actions .= V::btnLink('/admin/customers/assign', ['customer_id' => $c['id']], 'Assign product', 'primary', 'plus');
@@ -1627,6 +1860,8 @@ final class Admin
         'trial_retry_minutes' => ['Trial: offline retry window (minutes, never extends the trial)', '120'],
         'paid_verify_days' => ['Lifetime: online re-check interval when connected (days)', '7'],
         'rl_activate_per_hour' => ['Rate limit: activations per IP per hour', '20'],
+        'require_2fa' => ['Two-step sign-in required for every admin (1 = yes, 0 = no)', '0'],
+        'admin_ip_allowlist' => ['Admin sign-in only from these IPs (comma separated, empty = any)', ''],
     ];
 
     private static function settings(): void
@@ -1729,7 +1964,18 @@ final class Admin
     private static function settingsSave(): void
     {
         $u = Auth::require('settings.edit');
-        $num = ['trial_verify_minutes' => [30, 1440], 'trial_retry_minutes' => [0, 720], 'paid_verify_days' => [1, 30], 'rl_activate_per_hour' => [3, 500]];
+        $num = ['trial_verify_minutes' => [30, 1440], 'trial_retry_minutes' => [0, 720], 'paid_verify_days' => [1, 30], 'rl_activate_per_hour' => [3, 500], 'require_2fa' => [0, 1]];
+        foreach (array_filter(array_map('trim', explode(',', Http::post('admin_ip_allowlist')))) as $ip) {
+            if (!filter_var($ip, FILTER_VALIDATE_IP)) {
+                throw new ApiError('VALIDATION', '"' . $ip . '" is not an IP address.');
+            }
+        }
+        if (Http::post('admin_ip_allowlist') !== '' && !in_array(Util::ip(), array_map('trim', explode(',', Http::post('admin_ip_allowlist'))), true)) {
+            throw new ApiError('VALIDATION', 'Your own IP (' . Util::ip() . ') is not in the admin IP list: saving it would lock you out.');
+        }
+        if (Http::post('require_2fa') === '1' && TwoFactor::ready() && !TwoFactor::enabled($u)) {
+            throw new ApiError('VALIDATION', 'Turn on two-step sign-in for your own account first (My account), then require it for everyone.');
+        }
         $changed = [];
         foreach (self::SETTINGS as $k => $_) {
             $v = mb_substr(Http::post($k), 0, 190);

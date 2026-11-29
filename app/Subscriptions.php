@@ -95,7 +95,7 @@ final class Subscriptions
      */
     public static function recordPayment(int $licenseId, int $adminId, string $source, string $ref, string $reason, ?int $months = null, ?int $until = null): array
     {
-        if (!in_array($source, ['admin', 'woocommerce', 'piprapay', 'conversion'], true)) {
+        if (!in_array($source, ['admin', 'woocommerce', 'piprapay', 'conversion', 'geckox'], true)) {
             throw new ApiError('VALIDATION', 'Unknown payment source.');
         }
         if ($source === 'admin' && mb_strlen(trim($reason)) < 3) {

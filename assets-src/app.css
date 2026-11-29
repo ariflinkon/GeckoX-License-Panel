@@ -8,68 +8,148 @@
 @font-face { font-family: 'Poppins'; font-style: normal; font-display: swap; font-weight: 600; src: url('fonts/poppins-latin-600-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Poppins'; font-style: normal; font-display: swap; font-weight: 700; src: url('fonts/poppins-latin-700-normal.woff2') format('woff2'); }
 
-/* GeckoX admin components: fresh, light, mint-and-green. Used by app/View.php. */
+/*
+ * GeckoX License Admin, 2.0 layout: deep-green sidebar, light paper canvas, white cards.
+ * Every class used by app/View.php lives here or comes from Tailwind utilities.
+ * No inline styles anywhere (the Content-Security-Policy forbids them).
+ */
 @layer base {
-  html { -webkit-font-smoothing: antialiased; }
-  body { @apply font-sans text-gx-ink; }
+  html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+  body { @apply bg-gx-paper font-sans text-gx-ink; font-feature-settings: 'tnum' 1; }
   ::selection { @apply bg-gx-mint text-gx-forest; }
-  /* soft mint wash like the brand artwork: mint in the top-left fading to white */
-  .gx-bg { background: radial-gradient(1200px 600px at -10% -10%, #D6F4E4 0%, rgba(214, 244, 228, 0) 60%), radial-gradient(900px 500px at 110% 110%, #E3F7EC 0%, rgba(227, 247, 236, 0) 60%), #F7FBF9; background-attachment: fixed; }
+  h1, h2, h3 { letter-spacing: -0.01em; }
+  summary { list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  [hidden] { display: none !important; }
 }
 
 @layer components {
-  /* buttons: pill-shaped */
-  .gx-btn { @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 py-2 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gx-accent focus-visible:ring-offset-2; }
+  /* ---------------------------------------------------------------- shell */
+  .gx-shell { @apply flex min-h-screen; }
+  .gx-side { @apply fixed inset-y-0 left-0 z-40 flex w-[256px] -translate-x-full flex-col bg-gx-night text-white transition-transform duration-200 lg:translate-x-0; }
+  .gx-side-scroll { @apply flex-1 overflow-y-auto px-3 pb-4 pt-5; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.15) transparent; }
+  .gx-nav-open .gx-side { @apply translate-x-0 shadow-2xl; }
+  .gx-scrim { @apply fixed inset-0 z-30 hidden bg-black/40 lg:hidden; }
+  .gx-nav-open .gx-scrim { @apply block; }
+  .gx-main { @apply flex min-w-0 flex-1 flex-col lg:pl-[256px]; }
+
+  .gx-logo { @apply mb-6 flex items-center gap-3 px-3; }
+  .gx-logo-word { @apply text-[22px] font-bold leading-none tracking-tight text-white; }
+  .gx-logo-sub { @apply mt-1 text-xs text-white/60; }
+
+  .gx-nav-section { @apply mb-1.5 mt-5 px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-white/45; }
+  .gx-nav-item { @apply flex items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] font-medium text-white/80 transition-colors hover:bg-white/[0.07] hover:text-white; }
+  .gx-nav-item svg { @apply text-white/55; }
+  .gx-nav-item:hover svg { @apply text-white/90; }
+  .gx-nav-item.is-active { @apply bg-gx-leaf font-semibold text-white shadow-[0_6px_18px_-8px_rgba(22,160,106,0.9)]; }
+  .gx-nav-item.is-active svg { @apply text-white; }
+  .gx-nav-group > summary { @apply cursor-pointer; }
+  .gx-nav-group[open] > summary .gx-caret { @apply rotate-90; }
+  .gx-nav-sub { @apply ml-[22px] mt-0.5 space-y-0.5 border-l border-white/10 pl-2.5; }
+  .gx-nav-sub .gx-nav-item { @apply py-1.5 text-[13px]; }
+  .gx-side-foot { @apply border-t border-white/10 px-6 py-4 text-xs leading-relaxed text-white/55; }
+  .gx-dot { @apply inline-block h-2 w-2 rounded-full bg-gx-bright; }
+
+  .gx-top { @apply sticky top-0 z-20 flex items-center gap-3 border-b border-gx-line/70 bg-gx-paper/90 px-4 py-3 backdrop-blur sm:px-6 lg:px-8; }
+  .gx-search { @apply relative min-w-0 max-w-xl flex-1; }
+  .gx-search input { @apply w-full rounded-full border border-gx-line bg-white py-2.5 pl-11 pr-14 text-sm text-gx-ink shadow-[0_1px_0_rgba(0,0,0,0.02)] placeholder:text-gx-muted/70 focus:border-gx-accent focus:outline-none focus:ring-4 focus:ring-gx-mint; }
+  .gx-search > svg { @apply pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gx-muted; }
+  .gx-kbd { @apply pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-gx-line bg-gx-paper px-1.5 py-0.5 font-mono text-[11px] text-gx-muted sm:block; }
+  .gx-iconbtn { @apply relative grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-full text-gx-muted transition-colors hover:bg-white hover:text-gx-green; }
+  .gx-count { @apply absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-gx-coral px-1 text-[10px] font-bold text-white ring-2 ring-gx-paper; }
+  .gx-menu { @apply relative; }
+  .gx-menu > summary { @apply cursor-pointer; }
+  .gx-pop { @apply absolute right-0 z-30 mt-2 w-72 overflow-hidden rounded-2xl border border-gx-line bg-white text-sm shadow-lift; }
+  .gx-pop-head { @apply border-b border-gx-line px-4 py-3 text-xs font-semibold uppercase tracking-wide text-gx-muted; }
+  .gx-pop a, .gx-pop button.gx-pop-item { @apply flex w-full items-center gap-3 px-4 py-2.5 text-left text-gx-ink hover:bg-gx-paper; }
+  .gx-pop a svg, .gx-pop button svg { @apply text-gx-muted; }
+  .gx-avatar { @apply grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gx-green text-sm font-semibold text-white; }
+
+  .gx-content { @apply mx-auto w-full min-w-0 max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8; }
+  .gx-pagehead { @apply mb-6 flex flex-wrap items-end justify-between gap-4; }
+  .gx-h1 { @apply text-2xl font-bold text-gx-ink sm:text-[28px]; }
+  .gx-lead { @apply mt-1 max-w-3xl text-sm text-gx-muted; }
+  .gx-footer { @apply px-4 pb-6 text-xs text-gx-muted sm:px-6 lg:px-8; }
+
+  /* ---------------------------------------------------------------- buttons */
+  .gx-btn { @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 py-2.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gx-accent focus-visible:ring-offset-2; }
   .gx-btn-sm { @apply px-3.5 py-1.5 text-xs; }
   .gx-btn-primary { @apply bg-gx-green text-white shadow-sm hover:bg-gx-forest; }
   .gx-btn-secondary { @apply border border-gx-line bg-white text-gx-ink hover:border-gx-accent hover:text-gx-green; }
   .gx-btn-ghost { @apply text-gx-muted hover:bg-gx-mint hover:text-gx-green; }
+  .gx-btn-soft { @apply bg-gx-mint text-gx-green hover:bg-[#D3F1E1]; }
   .gx-btn-danger { @apply bg-gx-danger text-white hover:bg-red-700; }
   .gx-btn-danger-outline { @apply border border-gx-line bg-white text-gx-muted hover:border-gx-danger hover:text-gx-danger; }
+  .gx-panel .gx-btn { @apply whitespace-normal text-center; }
   .gx-btn[disabled], .gx-btn.is-disabled { @apply pointer-events-none cursor-not-allowed opacity-40; }
+  .gx-pill-link { @apply inline-flex items-center gap-1 rounded-full bg-gx-mint px-3 py-1 text-xs font-semibold text-gx-green hover:bg-[#D3F1E1]; }
 
-  /* surfaces */
-  .gx-card { @apply mb-6 rounded-2xl border border-gx-line/80 bg-white p-5 shadow-soft sm:p-6; }
+  /* ---------------------------------------------------------------- surfaces */
+  .gx-card { @apply mb-6 min-w-0 rounded-2xl border border-gx-line/70 bg-white p-5 shadow-card sm:p-6; }
   .gx-card-title { @apply mb-4 text-base font-semibold text-gx-ink; }
   .gx-panel { @apply rounded-xl border border-gx-line bg-white p-4; }
-  .gx-note { @apply rounded-xl border border-gx-line bg-gx-canvas px-4 py-3 text-sm text-gx-muted; }
+  .gx-note { @apply rounded-xl border border-gx-line bg-gx-paper px-4 py-3 text-sm text-gx-muted; }
   .gx-hint { @apply rounded-xl bg-gx-mint px-4 py-3 text-sm text-gx-forest; }
+
+  /* stat cards: tinted background, icon disc, value, change, sparkline at the bottom edge */
+  .gx-stat { @apply relative overflow-hidden rounded-2xl border p-5 pb-12 shadow-card; }
+  .gx-stat-green { @apply border-[#D6EEE1] bg-white; }
+  .gx-stat-leaf { @apply border-[#D2EFDF] bg-gx-leafsoft/60; }
+  .gx-stat-sky { @apply border-[#D7E7FB] bg-gx-skysoft/70; }
+  .gx-stat-sun { @apply border-[#FBE3C4] bg-gx-sunsoft/80; }
+  .gx-stat-icon { @apply grid h-12 w-12 shrink-0 place-items-center rounded-full; }
+  .gx-tone-green { @apply bg-gx-mint text-gx-green; }
+  .gx-tone-leaf { @apply bg-[#D5F2E2] text-gx-green; }
+  .gx-tone-sky { @apply bg-[#D9E9FC] text-gx-sky; }
+  .gx-tone-sun { @apply bg-[#FFE7C7] text-gx-sun; }
+  .gx-tone-coral { @apply bg-gx-coralsoft text-gx-coral; }
+  .gx-tone-teal { @apply bg-[#D6F3EF] text-gx-teal; }
+  .gx-stat-spark { @apply pointer-events-none absolute inset-x-0 bottom-0 h-12 w-full; }
+  .gx-delta { @apply inline-flex items-center gap-0.5 text-xs font-semibold; }
+  .gx-delta-up { @apply text-gx-green; }
+  .gx-delta-down { @apply text-gx-coral; }
+  .gx-delta-flat { @apply text-gx-sky; }
 
   /* forms */
   .gx-label { @apply mb-1.5 block text-sm font-medium text-gx-ink; }
   .gx-input { @apply w-full rounded-xl border border-gx-line bg-white px-3.5 py-2.5 text-sm text-gx-ink placeholder:text-gx-muted/60 focus:border-gx-accent focus:outline-none focus:ring-4 focus:ring-gx-mint; }
-  .gx-input[readonly] { @apply bg-gx-canvas text-gx-muted; }
+  .gx-input[readonly] { @apply bg-gx-paper text-gx-muted; }
   .gx-help { @apply mt-1 block text-xs leading-relaxed text-gx-muted; }
   .gx-check { @apply h-4 w-4 rounded border-gx-line accent-gx-green; }
 
   /* text */
   .gx-link { @apply font-medium text-gx-green hover:text-gx-forest hover:underline; }
   .gx-muted { @apply text-gx-muted; }
-  .gx-code { @apply rounded-md bg-gx-canvas px-1.5 py-0.5 font-mono text-xs text-gx-ink; }
+  .gx-code { @apply rounded-md bg-gx-paper px-1.5 py-0.5 font-mono text-xs text-gx-ink; }
   .gx-tag { @apply inline-flex items-center rounded-full bg-gx-mint px-2.5 py-0.5 text-xs font-medium text-gx-forest; }
   .gx-chip { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-gx-line bg-white px-2.5 py-0.5 text-xs font-medium text-gx-muted; }
-  .gx-brand { @apply bg-gradient-to-r from-gx-accent to-gx-green bg-clip-text text-transparent; }
+  .gx-brand { @apply text-gx-green; }
+
+  /* tables */
+  .gx-table { @apply min-w-full border-separate border-spacing-0 text-sm; }
+  .gx-table th { @apply whitespace-nowrap border-b border-gx-line bg-gx-paper/80 px-3 py-2.5 text-left text-xs font-semibold text-gx-muted first:rounded-tl-lg last:rounded-tr-lg; }
+  .gx-table td { @apply border-b border-gx-line/60 px-3 py-3 align-top text-gx-ink; }
+  .gx-table tr:last-child td { @apply border-b-0; }
+  .gx-table tbody tr:hover td { @apply bg-gx-paper/60; }
 
   /* tabs: pill segments */
   .gx-tabs { @apply mb-5 flex flex-wrap gap-1.5; }
   .gx-tab { @apply inline-flex items-center gap-2 rounded-full border border-transparent px-4 py-1.5 text-sm font-medium text-gx-muted hover:bg-white hover:text-gx-ink; }
-  .gx-tab.is-active { @apply border-gx-line bg-white font-semibold text-gx-green shadow-soft; }
+  .gx-tab.is-active { @apply border-gx-line bg-white font-semibold text-gx-green shadow-card; }
 
-  /* sidebar */
-  .gx-nav-section { @apply mb-1 mt-4 px-3 text-[11px] font-semibold uppercase tracking-wider text-gx-muted/80; }
-  .gx-nav-item { @apply flex items-center gap-3 rounded-xl px-3 py-1.5 text-sm font-medium text-gx-ink transition-colors hover:bg-gx-canvas; }
-  .gx-nav-item svg { @apply text-gx-muted; }
-  .gx-nav-item.is-active { @apply bg-gx-mint font-semibold text-gx-green; }
-  .gx-nav-item.is-active svg { @apply text-gx-green; }
-  .gx-nav-group > summary { @apply cursor-pointer list-none; }
-  .gx-nav-group > summary::-webkit-details-marker { display: none; }
-  .gx-nav-group[open] > summary .gx-caret { @apply rotate-90; }
-  .gx-nav-sub { @apply ml-5 mt-0.5 space-y-0.5 border-l border-gx-line pl-3; }
-
-  /* category picker cards */
-  .gx-choice { @apply block rounded-2xl border border-gx-line bg-white p-4 transition hover:-translate-y-0.5 hover:border-gx-accent hover:shadow-lift; }
+  /* category tiles and picker cards */
+  .gx-choice { @apply block rounded-2xl border border-gx-line/70 bg-white p-4 shadow-card transition hover:-translate-y-0.5 hover:border-gx-accent hover:shadow-lift; }
   .gx-choice.is-active { @apply border-gx-accent bg-gx-mint; }
   label.gx-choice:has(input:checked) { @apply border-gx-accent bg-gx-mint; }
+  .gx-tile-icon { @apply grid h-11 w-11 place-items-center rounded-xl; }
+
+  /* progress / funnel bars */
+  .gx-bar { @apply h-2 w-full; }
+
+  /* countdown pill on "Ending soon" */
+  .gx-left { @apply shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold; }
+  .gx-left-soon { @apply bg-gx-leafsoft text-gx-green; }
+  .gx-left-later { @apply bg-gx-sunsoft text-[#B4650A]; }
 
   /* click-to-copy box (assets/app.js) */
   .gx-copybox { @apply flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-dashed border-gx-accent bg-gx-mint px-4 py-3.5 transition-colors hover:bg-[#D6F2E3] focus:outline-none focus-visible:ring-2 focus-visible:ring-gx-accent; }
@@ -77,8 +157,13 @@
   .gx-copybox.is-copied .gx-btn { @apply bg-gx-accent; }
   .gx-offscreen { position: fixed; top: 0; left: -9999px; opacity: 0; }
 
-  /* confirmation modal: CSS only (the CSP allows no inline script). Open with href="#id", close with href="#". */
+  /* confirmation modal: CSS only. Open with href="#id", close with href="#". */
   .gx-modal { @apply fixed inset-0 z-50 hidden items-center justify-center bg-gx-ink/40 p-4 backdrop-blur-sm; }
   .gx-modal:target { @apply flex; }
   .gx-modal-panel { @apply w-full max-w-md rounded-2xl border border-gx-line bg-white p-6 shadow-xl; }
+
+  /* sign-in pages */
+  .gx-auth { @apply grid min-h-screen lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]; }
+  .gx-auth-side { @apply relative hidden overflow-hidden bg-gx-night p-12 text-white lg:flex lg:flex-col lg:justify-between; }
+  .gx-auth-main { @apply flex items-center justify-center px-4 py-10 sm:px-8; }
 }
