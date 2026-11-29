@@ -124,8 +124,12 @@ final class View
     /** The GeckoX mark: an open hexagon that closes into a G. */
     public static function logoMark(string $cls = 'h-10 w-10'): string
     {
-        return '<svg class="' . self::e($cls) . '" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="gxm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2BD58F"/><stop offset="1" stop-color="#0F8F62"/></linearGradient></defs>' .
-            '<path d="M31.5 11.2 20 4.6 7.6 11.7v14.6L20 33.4l12.4-7.1v-7.6H21.2" fill="none" stroke="url(#gxm)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        // Each mark gets its own gradient id: when two share one and the first sits in a hidden block, Chrome paints the second blank.
+        static $n = 0;
+        $id = 'gxm' . ++$n;
+
+        return '<svg class="' . self::e($cls) . '" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="' . $id . '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2BD58F"/><stop offset="1" stop-color="#0F8F62"/></linearGradient></defs>' .
+            '<path d="M31.5 11.2 20 4.6 7.6 11.7v14.6L20 33.4l12.4-7.1v-7.6H21.2" fill="none" stroke="url(#' . $id . ')" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     }
 
     /** Which nav entry is active: longest matching path, then the most matching query values. */
