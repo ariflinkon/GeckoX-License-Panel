@@ -1,0 +1,84 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Poppins, self-hosted (SIL Open Font License, see assets/fonts/Poppins-OFL.txt). No external requests (CSP). */
+@font-face { font-family: 'Poppins'; font-style: normal; font-display: swap; font-weight: 400; src: url('fonts/poppins-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Poppins'; font-style: normal; font-display: swap; font-weight: 500; src: url('fonts/poppins-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Poppins'; font-style: normal; font-display: swap; font-weight: 600; src: url('fonts/poppins-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Poppins'; font-style: normal; font-display: swap; font-weight: 700; src: url('fonts/poppins-latin-700-normal.woff2') format('woff2'); }
+
+/* GeckoX admin components: fresh, light, mint-and-green. Used by app/View.php. */
+@layer base {
+  html { -webkit-font-smoothing: antialiased; }
+  body { @apply font-sans text-gx-ink; }
+  ::selection { @apply bg-gx-mint text-gx-forest; }
+  /* soft mint wash like the brand artwork: mint in the top-left fading to white */
+  .gx-bg { background: radial-gradient(1200px 600px at -10% -10%, #D6F4E4 0%, rgba(214, 244, 228, 0) 60%), radial-gradient(900px 500px at 110% 110%, #E3F7EC 0%, rgba(227, 247, 236, 0) 60%), #F7FBF9; background-attachment: fixed; }
+}
+
+@layer components {
+  /* buttons: pill-shaped */
+  .gx-btn { @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 py-2 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gx-accent focus-visible:ring-offset-2; }
+  .gx-btn-sm { @apply px-3.5 py-1.5 text-xs; }
+  .gx-btn-primary { @apply bg-gx-green text-white shadow-sm hover:bg-gx-forest; }
+  .gx-btn-secondary { @apply border border-gx-line bg-white text-gx-ink hover:border-gx-accent hover:text-gx-green; }
+  .gx-btn-ghost { @apply text-gx-muted hover:bg-gx-mint hover:text-gx-green; }
+  .gx-btn-danger { @apply bg-gx-danger text-white hover:bg-red-700; }
+  .gx-btn-danger-outline { @apply border border-gx-line bg-white text-gx-muted hover:border-gx-danger hover:text-gx-danger; }
+  .gx-btn[disabled], .gx-btn.is-disabled { @apply pointer-events-none cursor-not-allowed opacity-40; }
+
+  /* surfaces */
+  .gx-card { @apply mb-6 rounded-2xl border border-gx-line/80 bg-white p-5 shadow-soft sm:p-6; }
+  .gx-card-title { @apply mb-4 text-base font-semibold text-gx-ink; }
+  .gx-panel { @apply rounded-xl border border-gx-line bg-white p-4; }
+  .gx-note { @apply rounded-xl border border-gx-line bg-gx-canvas px-4 py-3 text-sm text-gx-muted; }
+  .gx-hint { @apply rounded-xl bg-gx-mint px-4 py-3 text-sm text-gx-forest; }
+
+  /* forms */
+  .gx-label { @apply mb-1.5 block text-sm font-medium text-gx-ink; }
+  .gx-input { @apply w-full rounded-xl border border-gx-line bg-white px-3.5 py-2.5 text-sm text-gx-ink placeholder:text-gx-muted/60 focus:border-gx-accent focus:outline-none focus:ring-4 focus:ring-gx-mint; }
+  .gx-input[readonly] { @apply bg-gx-canvas text-gx-muted; }
+  .gx-help { @apply mt-1 block text-xs leading-relaxed text-gx-muted; }
+  .gx-check { @apply h-4 w-4 rounded border-gx-line accent-gx-green; }
+
+  /* text */
+  .gx-link { @apply font-medium text-gx-green hover:text-gx-forest hover:underline; }
+  .gx-muted { @apply text-gx-muted; }
+  .gx-code { @apply rounded-md bg-gx-canvas px-1.5 py-0.5 font-mono text-xs text-gx-ink; }
+  .gx-tag { @apply inline-flex items-center rounded-full bg-gx-mint px-2.5 py-0.5 text-xs font-medium text-gx-forest; }
+  .gx-chip { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-gx-line bg-white px-2.5 py-0.5 text-xs font-medium text-gx-muted; }
+  .gx-brand { @apply bg-gradient-to-r from-gx-accent to-gx-green bg-clip-text text-transparent; }
+
+  /* tabs: pill segments */
+  .gx-tabs { @apply mb-5 flex flex-wrap gap-1.5; }
+  .gx-tab { @apply inline-flex items-center gap-2 rounded-full border border-transparent px-4 py-1.5 text-sm font-medium text-gx-muted hover:bg-white hover:text-gx-ink; }
+  .gx-tab.is-active { @apply border-gx-line bg-white font-semibold text-gx-green shadow-soft; }
+
+  /* sidebar */
+  .gx-nav-section { @apply mb-1 mt-4 px-3 text-[11px] font-semibold uppercase tracking-wider text-gx-muted/80; }
+  .gx-nav-item { @apply flex items-center gap-3 rounded-xl px-3 py-1.5 text-sm font-medium text-gx-ink transition-colors hover:bg-gx-canvas; }
+  .gx-nav-item svg { @apply text-gx-muted; }
+  .gx-nav-item.is-active { @apply bg-gx-mint font-semibold text-gx-green; }
+  .gx-nav-item.is-active svg { @apply text-gx-green; }
+  .gx-nav-group > summary { @apply cursor-pointer list-none; }
+  .gx-nav-group > summary::-webkit-details-marker { display: none; }
+  .gx-nav-group[open] > summary .gx-caret { @apply rotate-90; }
+  .gx-nav-sub { @apply ml-5 mt-0.5 space-y-0.5 border-l border-gx-line pl-3; }
+
+  /* category picker cards */
+  .gx-choice { @apply block rounded-2xl border border-gx-line bg-white p-4 transition hover:-translate-y-0.5 hover:border-gx-accent hover:shadow-lift; }
+  .gx-choice.is-active { @apply border-gx-accent bg-gx-mint; }
+  label.gx-choice:has(input:checked) { @apply border-gx-accent bg-gx-mint; }
+
+  /* click-to-copy box (assets/app.js) */
+  .gx-copybox { @apply flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-dashed border-gx-accent bg-gx-mint px-4 py-3.5 transition-colors hover:bg-[#D6F2E3] focus:outline-none focus-visible:ring-2 focus-visible:ring-gx-accent; }
+  .gx-copybox.is-copied { @apply border-solid border-gx-green bg-white; }
+  .gx-copybox.is-copied .gx-btn { @apply bg-gx-accent; }
+  .gx-offscreen { position: fixed; top: 0; left: -9999px; opacity: 0; }
+
+  /* confirmation modal: CSS only (the CSP allows no inline script). Open with href="#id", close with href="#". */
+  .gx-modal { @apply fixed inset-0 z-50 hidden items-center justify-center bg-gx-ink/40 p-4 backdrop-blur-sm; }
+  .gx-modal:target { @apply flex; }
+  .gx-modal-panel { @apply w-full max-w-md rounded-2xl border border-gx-line bg-white p-6 shadow-xl; }
+}

@@ -1,0 +1,6 @@
+# Minimal OpenSSL configuration used only when the host's default openssl.cnf cannot be found
+# (common with XAMPP/PHP on Windows). Only key generation uses it.
+[ req ]
+default_bits = 2048
+distinguished_name = req_distinguished_name
+[ req_distinguished_name ]

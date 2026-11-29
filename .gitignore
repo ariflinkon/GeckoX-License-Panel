@@ -1,0 +1,19 @@
+# Secrets and server state: never commit
+/config/config.php
+/config/config.php.bak*
+/config/recovery-code.txt
+/storage/keys/*
+!/storage/keys/.gitkeep
+/storage/backups/*
+!/storage/backups/.gitkeep
+/storage/logs/*
+!/storage/logs/.gitkeep
+*.sql.gz
+/u*_geckox_db.sql
+/public/app-root.php
+
+# Tooling
+/node_modules/
+/vendor/
+/dist/
+.DS_Store

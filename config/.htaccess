@@ -1,0 +1,2 @@
+# Not web-accessible (defence in depth: the web root should be the public/ folder)
+Require all denied

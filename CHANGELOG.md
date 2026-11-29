@@ -1,0 +1,70 @@
+# Changelog — GeckoX Licensing Dashboard
+
+Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
+
+## [1.3.0] — 2026-11-19
+
+Admin dashboard refactor: GeckoX branding, products grouped by category (now including Desktop Software and Android Apps), one product list everywhere, simpler customer workflow. **API v1 and v2 are unchanged** (no request, response or token changes).
+
+### Added
+- **Product categories.** Every product is *Excel-Based* (local/desktop, API v1), *Cloud Server* or *Self-Hosted* (API v2); a server product can be offered both ways. Migration `2026_11_19_008_product_categories.php` adds `products.hosting` and `licenses.hosting` (nullable) and fills them: Grocery & Super Shop Pro = both, other server products = self-hosted, existing Grocery licenses on the `platform` plan = cloud.
+- **Desktop Software and Android App** categories next to Excel-Based. All three are device-based: activated per computer or phone through API v1 and sold as lifetime, fixed-period or trial licenses. Migration `2026_11_19_009_device_platforms.php` adds `products.platform` (`excel` / `desktop` / `android`; every existing device product becomes `excel`) and `products.download_url` (optional installer, APK or Play Store link, shown next to a new key so it can be sent with it). Menus: Products → Device-Based Products → Excel-Based / Desktop Software / Android Apps. Licenses has Excel / Desktop / Android tabs.
+- **Click to copy**: license keys, trial and subscription keys, device replacement codes, temporary passwords, the shop secret, the public signing key and download links now copy to the clipboard when you click them or their Copy button (shows "Copied"). New file `public/assets/app.js` (same-origin script, allowed by the CSP; no inline script).
+- `app/Catalog.php`: the single product source used by Customers, Licenses, Trials, Subscriptions, Plans and the menus.
+- **Assign product** (Customers → customer → Assign product, or `/admin/customers/assign`): choose category → paid or trial → product/plan, on one screen. A new customer goes straight there after saving.
+- **Delete products and plans** with a confirmation dialog. Allowed only while nothing uses them (a product with licenses, or a plan with licenses or payments, shows a disabled Delete and should be set to *Retired*). Deleting a product removes its unused plans. Logged in events and the security log.
+- Subscription page: **Where it runs** (Cloud Server / Self-Hosted) for products offered both ways.
+- Plans screen: a short "how plans work" explainer, plans grouped by product with category and license type, Cloud / Self-Hosted filters.
+
+### Changed
+- **New look**: light mint-and-green theme (soft mint background wash, white rounded cards, pill buttons, Poppins font self-hosted in `public/assets/fonts/`), colours taken from the GeckoX/Fresherz brand artwork: primary `#0F7A5E`, brand green `#1BAE70`, logo green `#14C783`, hover `#0C5E4A`, mint `#E3F7EC`. See `assets-src/tailwind.config.js` and the `gx-*` components in `assets-src/app.css`. Red is used only for Delete buttons and delete confirmations; warnings and errors use amber.
+- **Navigation** in sections: Customers · Products (Device-Based → Excel-Based / Desktop Software / Android Apps, Server-Based → Cloud Server / Self-Hosted, All Products, Plans) · Licensing (Licenses, Subscriptions, Trials) · Devices & Activity · Reports · System.
+- **Policy labels**: "Policy v1 / v2" is now *Local / Excel Policy*, *Desktop Software Policy*, *Android App Policy*, *Cloud Server Policy*, *Self-Hosted Policy* (or *Server Policy (Cloud + Self-Hosted)*), with "revision N" next to it. The number signed into tokens is unchanged.
+- **Licenses** lists device-based paid licenses (Excel, Desktop, Android) with a Product column and product filter; **Subscriptions** and **Trials** have category tabs and the same product filter. New License now offers only device-based products (server products are issued from their plans), fixing the two different product lists.
+- A server trial now runs for its **plan's trial days** (was the product default; same 14 days for the seeded plans). A plan with 0 trial days offers no trial.
+- Product form: category first; server products show only what applies to them (limits live in Plans). Server product codes may use lowercase and `-` (as `geckox-jobwork`).
+- Customer wording: "Pharmacy" → "Business" on screens and in CSV exports (database column unchanged). The licenses CSV gains a Category column and includes subscriptions' plans.
+- Old links `/admin/licenses/new`, `/admin/trials/new`, `/admin/subscriptions/new` redirect to Assign product.
+
+### Removed
+- **Bulk Trials**: menu item, `/admin/trials/bulk`, `/admin/trials/batch-clean`, the batch filter and tools on Trials, `LicenseService::bulkTrials()` / `deleteUnusedBatch()`, and the placeholder-customer clean-up when moving a license. The `licenses.batch` column stays (old rows keep their value); nothing writes it any more.
+
+## [1.2.0] — 2026-11-11
+
+API v2 now serves a second product, **Grocery & Super Shop Pro** (`geckox-grocery`). **API v1 is unchanged** (the v1 regression suite passes); Jobwork tokens and plans are unchanged.
+
+### Added
+- Product **Grocery & Super Shop Pro** (`geckox-grocery`, key prefix `GSP`, server-installed) with plans Platform (internal, for GeckoX's own cloud), Starter, Business and Enterprise: migration `2026_11_11_007_grocery_product_and_plans.php`. Limits are placeholders to edit in **Plans**; no prices in code.
+- `tests/MultiProductTest.php`: plan edits per product, usage counts per product, foreign-key error code, Grocery activation end to end.
+
+### Fixed
+- **Plans screen dropped other products' limits.** Saving any plan rebuilt its entitlements from Jobwork's three fields, so editing a Grocery plan would have erased its branch, product and business limits. The form now shows each product's own fields (Jobwork: work orders, users, buyers, print templates; Grocery: branches, users, products, businesses, offline POS) plus an **Other entitlements (JSON)** box for any key without a field. Keys are never dropped silently. Jobwork plans save exactly as before, in the same key order.
+- **Usage counts were Jobwork-only.** `installationInfo` now stores any `usage_<name>` whole-number field (up to 20), so Grocery's branches, products and businesses show on the subscription screen. Jobwork's three counts keep their names.
+- **Contract §4 error code.** A well-formed key for a different GeckoX product now returns `LICENSE_INVALID` (403, "This license key is for a different GeckoX product.") as the contract states, instead of `LICENSE_KEY_FORMAT`. Mistyped keys still return `LICENSE_KEY_FORMAT`. API v2 only; v1 is untouched.
+
+## [1.1.0] — 2026-11-10
+
+One licensing platform for all GeckoX products: adds an API for server-installed products (GeckoX Jobwork Pro first) next to the existing device API. **API v1 is unchanged**; existing PSEM workbooks need no update.
+
+### Added
+- **API v2** for installations (`/api/v2/…`): activate, refresh, deactivate, product version, signed update download. Reuses the v1 challenge nonce and the same ES256 signing keys; new token type `GX-LT2`; every request signed by the installation's own P-256 key over the whole body. Errors include `message_bn`. Contract: `docs/license-api-contract.md`.
+- **Subscriptions**: plans per product (limits, modules, trial/grace/offline days, installations), an append-only subscription timeline, admin **Record payment**, **Extend to date**, **Refund**, **Change plan**, **Convert trial**. Every override needs a reason and is written to the event log.
+- **Product form**: kind (device or server-installed, fixed after creation), minimum version, release notes link, renew/upgrade link (`{license_id}` placeholder), update file name; a 14-day trial option for server-installed products. Device products show the same trial options as before.
+- **Plans** admin screen; **Subscriptions** list and detail screens (installations with domain, versions, usage counts, last seen; **Release**).
+- **Abuse flag**: a license seen on more domains in 30 days than it allows is flagged for review. Nothing is blocked automatically.
+- **Offline activation portal** at `/portal/offline-activation`: paste a request code and license key, download a `.gxl` license file. CSRF-protected and rate-limited.
+- **Database migrations**: `database/migrations/`, `php bin/migrate.php [status]`, and **Database Updates** in the admin for hosts without SSH. The installer runs them after `schema.sql`.
+- Product **GeckoX Jobwork Pro** (`geckox-jobwork`, key prefix `JWK`) with default plans Starter, Business and Enterprise (limits are placeholders to edit in **Plans**; no prices in code).
+- `bin/keys.php promote <kid> --yes` and `retire <kid>` for signing-key rotation; `show` prints the trusted-keys line for app builds.
+- Rate limits for v2 per IP and per license (`v2_rl_per_license_hour`, `portal_rl_per_hour`).
+- Dev-only PHPUnit suite (`composer install` + `vendor/bin/phpunit`), including a v1 regression suite that passed on the code as received before any change. Not needed in production.
+
+### Changed
+- `public/assets/app.css` rebuilt (Tailwind 3.4, same config) to include the classes the new screens use. Nothing removed.
+- `licenses.type` widened from VARCHAR(10) to VARCHAR(16) (fits `subscription`). Existing values are kept.
+- `products`, `licenses` and `devices` gain nullable or defaulted columns (release info, plan, flag, installation domain/versions/usage). v1 does not read them.
+- The active signing key can come from the `signing_kid_active` setting (set by `bin/keys.php promote`); without it, `config.php` `signing_kid` applies as before.
+
+### Not included
+- Payment webhooks (WooCommerce, PipraPay) and their `webhook_events` table.
+- E-mail or SMS reminders.
