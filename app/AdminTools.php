@@ -19,6 +19,8 @@ final class AdminTools
             'GET /admin/integrations' => fn () => self::integrations(),
             'POST /admin/integrations/keys' => fn () => self::keys(),
             'POST /admin/integrations/webhook' => fn () => self::webhook(),
+            'POST /admin/integrations/sso' => fn () => self::ssoSave(),
+            'GET /admin/sso' => fn () => self::sso(),
             default => null,
         };
         if ($route === null) {
@@ -155,7 +157,7 @@ final class AdminTools
         $hint = Util::setting('store_webhook_secret_hint', '');
         $secretBox = $newSecret !== '' ? '<div class="mb-4 space-y-2 rounded-2xl border border-gx-accent/40 bg-gx-mint/50 p-4"><p class="text-sm font-semibold text-gx-forest">New webhook signing secret. Put it in the website\'s settings now: it is shown only once.</p>' . V::copyBox($newSecret, 'sm') . '</div>' : '';
         $hook = V::card($secretBox . V::form('/admin/integrations/webhook', '<input type="hidden" name="do" value="save"><div class="grid gap-4 md:grid-cols-[1fr_220px] md:items-end">' .
-            V::input('url', 'Webhook URL on geckox.net', $url, 'url', ['placeholder' => 'https://geckox.net/wp-json/geckox/v1/license-webhook', 'maxlength' => '255'], 'HTTPS only. Leave empty to stop sending events.') .
+            V::input('url', 'Webhook URL on geckox.net', $url, 'url', ['placeholder' => 'https://geckox.net/api/license/webhook', 'maxlength' => '255'], 'HTTPS only. Leave empty to stop sending events.') .
             V::input('self_release', 'Device releases per 30 days', Util::setting('store_self_release_per_30d', '2'), 'number', ['min' => '0', 'max' => '20'], 'How often a customer may free a device slot from the portal.') . '</div>' .
             '<div class="flex flex-wrap items-center gap-2">' . V::button('Save') . '</div>', 'space-y-4') .
             '<div class="mt-5 flex flex-wrap items-center gap-2 border-t border-gx-line pt-5 text-sm"><span class="text-gx-muted">Signing secret: ' . ($hint !== '' ? 'ends with <code class="gx-code">' . V::e($hint) . '</code>' : 'not created') . '</span>' .
@@ -172,7 +174,14 @@ final class AdminTools
         $stats = '<div class="mb-6 grid gap-4 sm:grid-cols-3">' . V::kpi('Store customers', $custs, 'green', 'users') . V::kpi('Order lines delivered', $orders, 'sky', 'cart') .
             V::kpi('Webhooks waiting', (int) Db::val("SELECT COUNT(*) FROM webhook_outbox WHERE status = 'queued'"), 'amber', 'bolt') . '</div>';
 
-        echo V::page('geckox.net Store', $stats . $intro . $keys . $hook . $outbox, $u, 'Connect the geckox.net website so purchases issue licenses automatically.');
+        $ssoOn = Util::setting('store_sso_enabled', '0') === '1';
+        $sso = V::card('<p class="text-sm leading-relaxed text-gx-muted">Lets staff open this panel from the geckox.net admin with one click. The website sends a signed link ' .
+            '(signed with an API key above, valid 60 seconds, usable once). It signs in the admin here with the <b class="text-gx-ink">same e-mail</b> as the staff member on the website. ' .
+            'Admins with two-step sign-in still type their code. Admins without an account here, or disabled ones, are refused.</p>' .
+            V::form('/admin/integrations/sso', '<label class="mt-4 flex items-center gap-3 text-sm font-medium"><input type="checkbox" name="enabled" value="1" class="h-4 w-4"' . ($ssoOn ? ' checked' : '') . '> Allow sign-in from the geckox.net admin</label>' .
+                '<div class="mt-4">' . V::button('Save', 'secondary gx-btn-sm') . '</div>', ''), 'Website sign-in', '', 'lock');
+
+        echo V::page('geckox.net Store', $stats . $intro . $keys . $hook . $sso . $outbox, $u, 'Connect the geckox.net website so purchases issue licenses automatically.');
     }
 
     private static function keys(): void
@@ -221,5 +230,94 @@ final class AdminTools
                 break;
         }
         Http::redirect('/admin/integrations');
+    }
+
+    // ================================================================== website sign-in (SSO)
+
+    private static function ssoSave(): void
+    {
+        $u = Auth::require('settings.edit');
+        $on = Http::post('enabled') === '1';
+        Util::saveSetting('store_sso_enabled', $on ? '1' : '0');
+        Util::security('warning', $on ? 'store.sso_enabled' : 'store.sso_disabled', [], (int) $u['id']);
+        Http::flash($on ? 'Website sign-in is on.' : 'Website sign-in is off.');
+        Http::redirect('/admin/integrations');
+    }
+
+    /**
+     * GET /admin/sso?k=KEY_ID&e=EMAIL&to=PATH&t=TS&n=NONCE&s=SIG
+     * s = hex HMAC-SHA256(API key secret, "sso\n" + e + "\n" + to + "\n" + t + "\n" + n), 60-second window, one-time nonce.
+     */
+    private static function sso(): void
+    {
+        $fail = function (string $why, string $event, string $level = 'warning'): never {
+            Util::security($level, $event, ['ip' => Util::ip()]);
+            http_response_code(403);
+            echo V::page('Sign-in link not accepted', V::card('<p class="text-sm">' . V::e($why) . '</p><p class="mt-4">' . V::btnLink('/admin/login', [], 'Sign in with your password', 'secondary') . '</p>'), null);
+            exit;
+        };
+        if (!Store::ready() || Util::setting('store_sso_enabled', '0') !== '1') {
+            $fail('Sign-in from the geckox.net admin is switched off on this panel (System → geckox.net Store → Website sign-in).', 'store.sso_off', 'info');
+        }
+        if (!Util::rateLimit('sso:ip:' . Util::ip(), 30, 3600)) {
+            $fail('Too many sign-in links from this network. Try again later.', 'store.sso_rate_limited');
+        }
+        $kid = Http::get('k');
+        $email = strtolower(trim(Http::get('e')));
+        $to = Http::get('to', '/admin');
+        $ts = Http::get('t');
+        $nonce = Http::get('n');
+        $sig = strtolower(Http::get('s'));
+        if (!preg_match('/^gxk_[A-Za-z0-9]{8,40}$/', $kid) || !filter_var($email, FILTER_VALIDATE_EMAIL) || !preg_match('/^[A-Za-z0-9_-]{16,48}$/', $nonce)
+            || !preg_match('/^[0-9a-f]{64}$/', $sig) || !ctype_digit($ts) || strlen($to) > 200) {
+            $fail('This sign-in link is incomplete.', 'store.sso_malformed');
+        }
+        if (abs(Util::now() - (int) $ts) > 60) {
+            $fail('This sign-in link has expired. Click the button in the geckox.net admin again (and check that both servers show the right time).', 'store.sso_expired', 'info');
+        }
+        $c = Db::one("SELECT * FROM api_clients WHERE key_id = ? AND status = 'active'", [$kid]);
+        $secret = $c ? Crypto::open($c['secret_enc'], 'api-client') : null;
+        $expected = hash_hmac('sha256', "sso\n" . $email . "\n" . $to . "\n" . $ts . "\n" . $nonce, (string) $secret);
+        if ($secret === null || !hash_equals($expected, $sig)) {
+            $fail('This sign-in link is not valid.', 'store.sso_bad_signature');
+        }
+        try {
+            Db::insert('api_nonces', ['nonce' => 'sso:' . $nonce, 'client_id' => (int) $c['id'], 'expires_at' => Util::now() + 600]);
+        } catch (\PDOException) {
+            $fail('This sign-in link was already used. Click the button in the geckox.net admin again.', 'store.sso_replay');
+        }
+        $admin = Db::one('SELECT * FROM admins WHERE email = ?', [$email]);
+        if (!$admin) {
+            $fail('There is no admin here with the e-mail ' . $email . '. Ask a Super Admin to add you, or sign in with your password.', 'store.sso_unknown_admin', 'info');
+        }
+        $after = self::safeAdminPath($to);
+        $r = Auth::trustedLogin($admin, $to);
+        if (isset($r['refused'])) {
+            $fail('This admin account is disabled or temporarily locked.', 'store.sso_refused');
+        }
+        if (isset($r['pending_2fa'])) {
+            Http::redirect('/admin/login/verify');
+        }
+        Http::redirect($after[0], $after[1]);
+    }
+
+    /**
+     * Only pages inside the admin, never the sign-in pages themselves; an optional ?q= search term is kept.
+     *
+     * @return array{0:string,1:array<string,string>}
+     */
+    public static function safeAdminPath(string $to): array
+    {
+        $path = (string) parse_url($to, PHP_URL_PATH);
+        parse_str((string) parse_url($to, PHP_URL_QUERY), $q);
+        if (!preg_match('#^/admin(/[A-Za-z0-9/_-]*)?$#', $path) || preg_match('#^/admin/(sso|login|logout|forgot|reset)#', $path) || str_contains($to, '//')) {
+            return ['/admin', []];
+        }
+        $out = [];
+        if (isset($q['q']) && is_string($q['q']) && preg_match('/^[A-Za-z0-9@._ -]{1,120}$/', $q['q'])) {
+            $out['q'] = $q['q'];
+        }
+
+        return [rtrim($path, '/') ?: '/admin', $out];
     }
 }

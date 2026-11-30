@@ -2,6 +2,15 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.0.1] — 2026-11-30
+
+### Added
+- **Website sign-in** (`GET /admin/sso`): staff open the panel from the geckox.net admin with one click. Signed with a Store API key, 60-second window, one-time nonce, same-e-mail admin only, two-step sign-in still required where it is on. Off by default (System → geckox.net Store → Website sign-in). Contract: `docs/store-api.md` §9.
+- After two-step sign-in the admin lands on the page they were going to.
+
+### Changed
+- Webhook URL placeholder now shows the Laravel site's address (`https://geckox.net/api/license/webhook`).
+
 ## [2.0.0] — 2026-11-29
 
 New dashboard design, geckox.net store connection, two-step sign-in. **API v1, v2 and the WooCommerce endpoint are unchanged**: no app, workbook, installation or plugin needs an update.

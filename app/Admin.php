@@ -153,6 +153,8 @@ final class Admin
 
     private static function verify(): void
     {
+        Auth::start();
+        $after = AdminTools::safeAdminPath((string) ($_SESSION['after_login'] ?? '/admin'));
         $r = Auth::attempt2fa(Http::post('code'));
         if ($r === 'expired') {
             Http::flash('Sign-in timed out or too many wrong codes. Enter your password again.', 'error');
@@ -162,7 +164,7 @@ final class Admin
             self::verifyForm($r);
             return;
         }
-        Http::redirect('/admin');
+        Http::redirect($after[0], $after[1]);
     }
 
     private static function logout(): void
