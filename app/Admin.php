@@ -1556,7 +1556,7 @@ final class Admin
             $actions = V::card('<div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">' . implode('', $grid) . '</div>', 'Actions');
         }
         $shop = Db::all('SELECT * FROM shop_orders WHERE license_id = ? ORDER BY id', [(int) $l['id']]);
-        foreach ([Store::SOURCE => 'geckox.net orders', Shop::SOURCE => 'E-commerce shop orders'] as $src => $label) {
+        foreach ([Store::SOURCE => 'GeckoX orders', Shop::SOURCE => 'WooCommerce orders'] as $src => $label) {
             $mine = array_filter($shop, fn($r) => $r['source'] === $src);
             if ($mine) {
                 $actions .= V::card(V::table(['Time', 'Order', 'Item', 'Action', 'Status', 'Message'], array_map(fn($r) => [V::e(Util::dt($r['created_at'])), V::e('#' . $r['order_number']),
@@ -1937,7 +1937,7 @@ final class Admin
         self::out('WooCommerce shop secret', self::wooCard($secret) . '<p class="text-sm">' . V::link('/admin/settings', [], '← Back to System Settings') . '</p>', $u);
     }
 
-    // ================================================================== Orders (e-commerce shop and geckox.net, kept apart)
+    // ================================================================== Orders (GeckoX and WooCommerce, kept apart)
     private static function shopAction(string $a): string
     {
         if ($a === 'lifetime') {
@@ -1952,26 +1952,26 @@ final class Admin
         };
     }
 
-    /** WooCommerce (customers' e-commerce shops) orders: never mixed with geckox.net orders. */
+    /** WooCommerce orders: never mixed with GeckoX (geckox.net) orders. */
     private static function shopOrders(): void
     {
         $u = Auth::require('view');
         $hint = Util::setting('woo_secret_hint', '');
         $note = $hint === '' ? '<div class="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">The shop is not connected yet. ' .
             (Auth::can($u, 'settings.edit') ? V::link('/admin/settings', [], 'Set it up in System Settings') . '.' : 'A Super Admin sets it up in System Settings.') . '</div>' : '';
-        self::orderList($u, Shop::SOURCE, '/admin/shop', 'E-commerce Shop Orders', 'Orders from the WooCommerce shop only. Orders placed on geckox.net are in ' .
-            V::link('/admin/website-orders', [], 'geckox.net orders') . '.', $note, 'No shop orders yet.');
+        self::orderList($u, Shop::SOURCE, '/admin/shop', 'WooCommerce Orders', 'Orders from the WooCommerce shop only. Orders placed on the geckox.net website are in ' .
+            V::link('/admin/website-orders', [], 'GeckoX orders') . '.', $note, 'No shop orders yet.');
     }
 
-    /** Orders placed on the geckox.net website (Store API): never mixed with e-commerce shop orders. */
+    /** Orders placed on the geckox.net website (Store API): never mixed with WooCommerce orders. */
     private static function websiteOrders(): void
     {
         $u = Auth::require('view');
         $note = Store::ready() && (int) Db::val("SELECT COUNT(*) FROM api_clients WHERE status = 'active'") > 0 ? '' :
             '<div class="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">geckox.net is not connected yet. ' .
             (Auth::can($u, 'settings.edit') ? V::link('/admin/integrations', [], 'Create an API key in geckox.net Store') . '.' : 'A Super Admin sets it up in Settings → geckox.net Store.') . '</div>';
-        self::orderList($u, Store::SOURCE, '/admin/website-orders', 'geckox.net Orders', 'Orders placed on the geckox.net website only. Orders from the e-commerce shop are in ' .
-            V::link('/admin/shop', [], 'E-commerce shop orders') . '.', $note, 'No geckox.net orders yet.');
+        self::orderList($u, Store::SOURCE, '/admin/website-orders', 'GeckoX Orders', 'Orders placed on the geckox.net website only. Orders from the WooCommerce shop are in ' .
+            V::link('/admin/shop', [], 'WooCommerce orders') . '.', $note, 'No GeckoX orders yet.');
     }
 
     private static function orderList(array $u, string $source, string $path, string $title, string $intro, string $note, string $empty): void

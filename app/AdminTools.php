@@ -103,7 +103,7 @@ final class AdminTools
                     [$path, $qq] = $lic($o['license_id'], $o['product_id'], $o['kind']);
                     $l = V::link($path, $qq, $o['public_id']);
                 }
-                return ['#' . V::e($o['order_number']), V::e($o['source'] === Store::SOURCE ? 'geckox.net' : 'E-commerce shop'), V::e($o['item_name'] ?: $o['action']), V::badge($o['status']), $l];
+                return ['#' . V::e($o['order_number']), V::e($o['source'] === Store::SOURCE ? 'GeckoX' : 'WooCommerce'), V::e($o['item_name'] ?: $o['action']), V::badge($o['status']), $l];
             }, $orders)), 'Orders', '', 'cart');
         }
         if ($prods) {
@@ -174,7 +174,7 @@ final class AdminTools
         $custs = (int) Db::val("SELECT COUNT(*) FROM customers WHERE external_ref LIKE 'geckox:%'");
         $stats = '<div class="mb-6 grid gap-4 sm:grid-cols-3">' . V::kpi('Store customers', $custs, 'green', 'users') . V::kpi('Order lines delivered', $orders, 'sky', 'cart') .
             V::kpi('Webhooks waiting', (int) Db::val("SELECT COUNT(*) FROM webhook_outbox WHERE status = 'queued'"), 'amber', 'bolt') . '</div>' .
-            '<p class="-mt-3 mb-6 text-sm">' . V::link('/admin/website-orders', [], 'See the geckox.net orders →') . '</p>';
+            '<p class="-mt-3 mb-6 text-sm">' . V::link('/admin/website-orders', [], 'See the GeckoX orders →') . '</p>';
 
         $ssoOn = Util::setting('store_sso_enabled', '0') === '1';
         $sso = V::card('<p class="text-sm leading-relaxed text-gx-muted">Lets staff open this panel from the geckox.net admin with one click. The website sends a signed link ' .

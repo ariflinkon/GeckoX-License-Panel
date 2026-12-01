@@ -5,8 +5,8 @@ Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**
 ## [2.0.4] — 2026-12-02
 
 ### Changed
-- **Orders are kept apart by where they came from.** Sales now has two pages that never mix: **geckox.net orders** (`/admin/website-orders`, orders placed on the geckox.net website through the Store API) and **E-commerce orders** (`/admin/shop`, orders from the WooCommerce shop). Each page has its own counts, search and pager, and links to the other. The old Shop orders page used to list both together.
-- A license's page shows its geckox.net orders and its e-commerce shop orders in separate cards. Search results label each order "geckox.net" or "E-commerce shop". The geckox.net Store page links to its orders.
+- **Orders are kept apart by where they came from.** Sales now has two pages that never mix: **GeckoX orders** (`/admin/website-orders`, orders placed on the geckox.net website through the Store API) and **WooCommerce orders** (`/admin/shop`, orders from the WooCommerce shop). Each page has its own counts, search and pager, and links to the other. The old Shop orders page used to list both together.
+- A license's page shows its GeckoX orders and its WooCommerce orders in separate cards. Search results label each order "GeckoX" or "WooCommerce". The geckox.net Store page links to the GeckoX orders.
 - No database update: the orders already carry their source.
 
 ## [2.0.3] — 2026-12-01

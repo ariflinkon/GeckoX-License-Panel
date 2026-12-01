@@ -40,8 +40,8 @@ final class View
             ['/admin/licenses', [], 'Licenses', 'view', 'key'],
             ['/admin/subscriptions', [], 'Subscriptions', 'view', 'refresh'],
             ['/admin/trials', [], 'Trials', 'view', 'clock'],
-            ['/admin/website-orders', [], 'geckox.net orders', 'view', 'globe'],
-            ['/admin/shop', [], 'E-commerce orders', 'view', 'cart'],
+            ['/admin/website-orders', [], 'GeckoX orders', 'view', 'globe'],
+            ['/admin/shop', [], 'WooCommerce orders', 'view', 'cart'],
         ], false],
         ['Devices', [
             ['/admin/devices', [], 'Devices', 'view', 'monitor'],
