@@ -21,8 +21,8 @@ module.exports = {
           ink: '#13201A',     // primary text and headings
           muted: '#5E7068',   // labels, helper text, inactive icons
           danger: '#DC2626',  // Delete buttons and delete confirmations only
-          night: '#0A3A2B',   // sidebar background (deep brand green)
-          night2: '#0D4634',  // sidebar hover / gradient end
+          night: '#0A211F',   // sidebar background (deep pine, same as the geckox.net admin)
+          night2: '#12302B',  // sidebar hover / gradient end
           leaf: '#16A06A',    // active sidebar pill, chart line "activations"
           teal: '#14A89A',    // chart: fixed-period licenses
           sky: '#3B8BEB',     // chart: verifications / subscriptions, cloud tiles
@@ -36,7 +36,7 @@ module.exports = {
         },
       },
       fontFamily: {
-        sans: ['Poppins', '"Hind Siliguri"', '"Noto Sans Bengali"', 'ui-sans-serif', 'system-ui', '"Segoe UI"', 'Roboto', 'Arial', 'sans-serif'],
+        sans: ['Poppins', '"Noto Sans Bengali"', 'ui-sans-serif', 'system-ui', '"Segoe UI"', 'Roboto', 'Arial', 'sans-serif'],
       },
       boxShadow: {
         soft: '0 1px 2px rgba(15, 80, 55, 0.04), 0 10px 30px -18px rgba(15, 80, 55, 0.22)',

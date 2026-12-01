@@ -231,10 +231,14 @@ final class View
                 $out[] = ['swap', 'sun', $c . ' device reset request(s) waiting', '/admin/reset-requests', []];
             }
             if ($c = $n("SELECT COUNT(*) FROM licenses WHERE type = 'term' AND status = 'active' AND expires_at > ? AND expires_at <= ?", [$now, $now + 7 * 86400])) {
-                $out[] = ['calendar', 'sun', $c . ' license(s) end within 7 days', '/admin', []];
+                $out[] = ['calendar', 'sun', $c . ' license(s) end within 7 days', '/admin/licenses', ['ending' => '7']];
+            }
+            // Ended in the last 30 days and not renewed: these are the ones to call
+            if ($c = $n("SELECT COUNT(*) FROM licenses WHERE type = 'term' AND (status = 'expired' OR status = 'active') AND expires_at > ? AND expires_at <= ?", [$now - 30 * 86400, $now])) {
+                $out[] = ['alert', 'coral', $c . ' license(s) ended in the last 30 days', '/admin/licenses', ['status' => 'expired']];
             }
             if ($c = $n("SELECT COUNT(*) FROM licenses WHERE type = 'trial' AND status = 'active' AND trial_expires_at > ? AND trial_expires_at <= ?", [$now, $now + 86400])) {
-                $out[] = ['clock', 'leaf', $c . ' trial(s) end within 24 hours', '/admin/trials', []];
+                $out[] = ['clock', 'leaf', $c . ' trial(s) end within 24 hours', '/admin/trials', ['ending' => '1']];
             }
             if ($c = $n('SELECT COUNT(*) FROM licenses WHERE flagged_at > 0')) {
                 $out[] = ['alert', 'coral', $c . ' subscription(s) flagged for review', '/admin/subscriptions', ['flagged' => '1']];
@@ -262,7 +266,7 @@ final class View
     private static function head(string $title): string
     {
         return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' .
-            '<meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#0A3A2B"><title>' . self::e($title) . ' · GeckoX License Admin</title>' .
+            '<meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#0A211F"><title>' . self::e($title) . ' · GeckoX License Admin</title>' .
             '<link rel="preload" href="' . self::e(Http::url('/assets/fonts/poppins-latin-400-normal.woff2')) . '" as="font" type="font/woff2" crossorigin>' .
             '<link rel="preload" href="' . self::e(Http::url('/assets/fonts/poppins-latin-600-normal.woff2')) . '" as="font" type="font/woff2" crossorigin>' .
             '<link rel="stylesheet" href="' . self::e(self::asset('app.css')) . '"><link rel="icon" type="image/svg+xml" href="' . self::e(Http::url('/assets/favicon.svg')) . '">' .

@@ -214,7 +214,24 @@ $event = json_decode($raw, true);
 http_response_code(204);
 ```
 
-## 9. Security notes
+## 9. Staff sign-in from the website admin (optional)
+
+Off by default. Turn it on in **System → geckox.net Store → Website sign-in**.
+
+The website sends the staff member's browser to:
+
+```
+GET /admin/sso?k=KEY_ID&e=EMAIL&to=PATH&t=TIMESTAMP&n=NONCE&s=SIGNATURE
+s = hex HMAC-SHA256(API key secret, "sso\n" + e + "\n" + to + "\n" + t + "\n" + n)
+```
+
+- `e` is the lower-cased e-mail; the panel signs in the **active admin with the same e-mail** (no admin, no sign-in).
+- `t` must be within 60 seconds of the panel clock; `n` (16–48 of `A-Za-z0-9_-`) can be used once.
+- `to` is a page inside `/admin` (optionally with `?q=` for the search page); anything else opens the overview.
+- Admins with two-step sign-in still type their code; the password is skipped because the website already signed the staff member in.
+- Every accepted or refused link is written to the security log (`admin.sso_login`, `store.sso_*`).
+
+## 10. Security notes
 
 - HTTPS only; the panel refuses plain HTTP.
 - Keys are stored by the panel only as HMAC hashes; the API secret and webhook secret are stored encrypted (AES-256-GCM).

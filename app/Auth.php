@@ -140,6 +140,30 @@ final class Auth
         return self::finishLogin($u);
     }
 
+    /**
+     * Sign-in that was already proven elsewhere (the geckox.net website's signed staff link).
+     * The password is skipped, but two-step sign-in still applies: with 2FA on, the session waits for the code
+     * exactly like after a correct password. $after is where to go once signed in.
+     */
+    public static function trustedLogin(array $u, string $after): array
+    {
+        if ($u['status'] !== 'active' || (int) $u['locked_until'] > Util::now()) {
+            return ['refused' => true];
+        }
+        if (TwoFactor::ready() && TwoFactor::enabled($u)) {
+            self::start();
+            session_regenerate_id(true);
+            $_SESSION = ['pending_2fa' => (int) $u['id'], 'pending_at' => Util::now(), 'pending_tries' => 0, 'after_login' => $after, 'csrf' => bin2hex(random_bytes(32))];
+            Util::security('info', 'admin.sso_2fa_pending', [], (int) $u['id']);
+
+            return ['pending_2fa' => true];
+        }
+        $u = self::finishLogin($u);
+        Util::security('info', 'admin.sso_login', [], (int) $u['id']);
+
+        return $u;
+    }
+
     /** Second step: the code from the authenticator app (or a recovery code). */
     public static function attempt2fa(string $code): string|array
     {
