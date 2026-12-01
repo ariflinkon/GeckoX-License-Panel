@@ -318,6 +318,8 @@ final class View
                     '<a href="' . self::e(Http::url('/admin/customers/assign', ['mode' => 'trial'])) . '">' . self::icon('clock', 'h-4 w-4') . 'Trial</a>' .
                     '<a href="' . self::e(Http::url('/admin/customers/assign', ['cat' => Catalog::CLOUD])) . '">' . self::icon('refresh', 'h-4 w-4') . 'Subscription</a>' : '') . '</div></details>';
         }
+        $site = Store::websiteSignInOn() ? '<a href="' . self::e(Http::url('/admin/to-website')) . '" target="_blank" rel="noopener" class="gx-btn gx-btn-secondary gx-btn-sm !py-2" title="Open the geckox.net admin, signed in">' .
+            self::icon('arrow', 'h-4 w-4') . '<span class="hidden md:block">geckox.net admin</span></a>' : '';
         $who = '<details class="gx-menu"><summary class="flex cursor-pointer items-center gap-3 rounded-full py-1 pl-1 pr-2 hover:bg-white">' .
             '<span class="gx-avatar">' . self::e($initials) . '</span><span class="hidden text-left leading-tight md:block"><span class="block text-sm font-semibold text-gx-ink">' . self::e($user['name']) .
             '</span><span class="block text-xs text-gx-muted">' . self::e(Auth::ROLES[$user['role']] ?? $user['role']) . '</span></span>' . self::icon('down', 'hidden h-4 w-4 text-gx-muted md:block') . '</summary>' .
@@ -328,7 +330,7 @@ final class View
         $top = '<header class="gx-top"><button type="button" class="gx-iconbtn lg:hidden" data-nav-toggle aria-controls="gx-side" aria-label="Open menu">' . self::icon('menu', 'h-6 w-6') . '</button>' .
             '<form method="get" action="' . self::e(Http::url('/admin/search')) . '" class="gx-search" role="search">' . self::icon('search') .
             '<input type="search" name="q" value="' . self::e($_SERVER['REQUEST_URI'] !== null && str_starts_with((string) strtok((string) $_SERVER['REQUEST_URI'], '?'), Http::url('/admin/search')) ? Http::get('q') : '') . '" placeholder="Search customers, licenses, keys, products…" autocomplete="off" aria-label="Search" data-search>' .
-            '<kbd class="gx-kbd">/</kbd></form><div class="ml-auto flex items-center gap-1 sm:gap-2">' . $new . $bell . $who . '</div></header>';
+            '<kbd class="gx-kbd">/</kbd></form><div class="ml-auto flex items-center gap-1 sm:gap-2">' . $site . $new . $bell . $who . '</div></header>';
         $head = '<div class="gx-pagehead"><div class="min-w-0"><h1 class="gx-h1">' . self::e($title) . '</h1>' . ($lead !== '' ? '<p class="gx-lead">' . $lead . '</p>' : '') . '</div>' .
             ($actions !== '' ? '<div class="flex flex-wrap items-center gap-2">' . $actions . '</div>' : '') . '</div>';
 

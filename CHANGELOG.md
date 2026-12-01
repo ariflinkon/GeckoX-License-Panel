@@ -2,6 +2,11 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.0.3] — 2026-12-01
+
+### Added
+- **Sign-in to geckox.net** (`GET /admin/to-website`): a "geckox.net admin" button at the top of every page opens the website admin as the staff member with the same e-mail. Signed with the API key the website uses, 60-second window, one-time nonce, and a different signing prefix from the website-to-panel link, so neither link works the other way. Off by default (System → geckox.net Store → Website sign-in). Contract: `docs/store-api.md` §9.
+
 ## [2.0.2] — 2026-12-01
 
 ### Added

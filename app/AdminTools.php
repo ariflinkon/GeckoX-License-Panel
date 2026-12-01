@@ -21,6 +21,7 @@ final class AdminTools
             'POST /admin/integrations/webhook' => fn () => self::webhook(),
             'POST /admin/integrations/sso' => fn () => self::ssoSave(),
             'GET /admin/sso' => fn () => self::sso(),
+            'GET /admin/to-website' => fn () => self::toWebsite(),
             default => null,
         };
         if ($route === null) {
@@ -178,7 +179,10 @@ final class AdminTools
         $sso = V::card('<p class="text-sm leading-relaxed text-gx-muted">Lets staff open this panel from the geckox.net admin with one click. The website sends a signed link ' .
             '(signed with an API key above, valid 60 seconds, usable once). It signs in the admin here with the <b class="text-gx-ink">same e-mail</b> as the staff member on the website. ' .
             'Admins with two-step sign-in still type their code. Admins without an account here, or disabled ones, are refused.</p>' .
+            '<p class="mt-3 text-sm leading-relaxed text-gx-muted">The other way round, a <b class="text-gx-ink">geckox.net admin</b> button at the top of every page opens the website admin as the staff member with your e-mail. ' .
+            'It is signed with the API key the website uses and goes to <span class="font-mono text-xs">' . V::e((Store::websiteUrl() ?? 'the webhook URL’s site') . '/license-sso') . '</span>. Turn on the matching switch in the website’s License settings too.</p>' .
             V::form('/admin/integrations/sso', '<label class="mt-4 flex items-center gap-3 text-sm font-medium"><input type="checkbox" name="enabled" value="1" class="h-4 w-4"' . ($ssoOn ? ' checked' : '') . '> Allow sign-in from the geckox.net admin</label>' .
+                '<label class="mt-3 flex items-center gap-3 text-sm font-medium"><input type="checkbox" name="out" value="1" class="h-4 w-4"' . (Util::setting('store_sso_out_enabled', '0') === '1' ? ' checked' : '') . '> Show the one-click “geckox.net admin” button here</label>' .
                 '<div class="mt-4">' . V::button('Save', 'secondary gx-btn-sm') . '</div>', ''), 'Website sign-in', '', 'lock');
 
         echo V::page('geckox.net Store', $stats . $intro . $keys . $hook . $sso . $outbox, $u, 'Connect the geckox.net website so purchases issue licenses automatically.');
@@ -238,10 +242,37 @@ final class AdminTools
     {
         $u = Auth::require('settings.edit');
         $on = Http::post('enabled') === '1';
+        $out = Http::post('out') === '1';
+        if ($on !== (Util::setting('store_sso_enabled', '0') === '1')) {
+            Util::security('warning', $on ? 'store.sso_enabled' : 'store.sso_disabled', [], (int) $u['id']);
+        }
+        if ($out !== (Util::setting('store_sso_out_enabled', '0') === '1')) {
+            Util::security('warning', $out ? 'store.sso_out_enabled' : 'store.sso_out_disabled', [], (int) $u['id']);
+        }
         Util::saveSetting('store_sso_enabled', $on ? '1' : '0');
-        Util::security('warning', $on ? 'store.sso_enabled' : 'store.sso_disabled', [], (int) $u['id']);
-        Http::flash($on ? 'Website sign-in is on.' : 'Website sign-in is off.');
+        Util::saveSetting('store_sso_out_enabled', $out ? '1' : '0');
+        Http::flash('Website sign-in saved.');
         Http::redirect('/admin/integrations');
+    }
+
+    /** GET /admin/to-website?to=/panel/… : one click from here to the geckox.net admin (see Store::websiteSignInUrl). */
+    private static function toWebsite(): void
+    {
+        $u = Auth::require('view');
+        $to = Http::get('to', '/panel');
+        if (!preg_match('#^/[A-Za-z0-9/_-]{0,120}$#', $to) || str_contains($to, '//')) {
+            $to = '/panel';
+        }
+        $url = Store::websiteSignInOn() ? Store::websiteSignInUrl((string) $u['email'], $to) : null;
+        if ($url === null) {
+            Http::flash('Sign-in to geckox.net is not set up: turn it on in System → geckox.net Store (it needs the webhook URL and an active API key).', 'error');
+            Http::redirect('/admin');
+        }
+        Util::security('info', 'admin.sso_to_website', [], (int) $u['id']);
+        header('Referrer-Policy: no-referrer');
+        header('Cache-Control: no-store');
+        header('Location: ' . $url, true, 303);
+        exit;
     }
 
     /**

@@ -231,6 +231,21 @@ s = hex HMAC-SHA256(API key secret, "sso\n" + e + "\n" + to + "\n" + t + "\n" + 
 - Admins with two-step sign-in still type their code; the password is skipped because the website already signed the staff member in.
 - Every accepted or refused link is written to the security log (`admin.sso_login`, `store.sso_*`).
 
+### 9.1 The other way: from the panel to the website admin
+
+Off by default. Turn on **Show the one-click "geckox.net admin" button here** on the same card, and the matching switch in the
+website's License settings. The button sends the admin's browser to:
+
+```
+GET {website}/license-sso?k=KEY_ID&e=EMAIL&to=PATH&t=TIMESTAMP&n=NONCE&s=SIGNATURE
+s = hex HMAC-SHA256(API key secret, "site-sso\n" + e + "\n" + to + "\n" + t + "\n" + n)
+```
+
+- `{website}` is the scheme and host of the webhook URL (HTTPS only); the key is the active key the website called with most recently.
+- The website signs in the **staff account with the same e-mail** (customers and unknown e-mails are refused), within 60 seconds, once per nonce.
+- `to` is a page inside the website admin (`/panel/...`); anything else opens the admin home.
+- The `site-sso` prefix differs from `sso` above, so a link meant for one side never signs anyone in on the other.
+
 ## 10. Security notes
 
 - HTTPS only; the panel refuses plain HTTP.
