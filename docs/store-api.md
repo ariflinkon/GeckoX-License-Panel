@@ -13,7 +13,7 @@ anything changes in the panel (activation, renewal, suspension, expiry…)
 
 ## 1. Setup (once)
 
-1. Panel → **System → geckox.net Store** → **Create API key**. Copy the key id (`gxk_…`) and the secret (`gxs_…`). The secret is shown once.
+1. Panel → **Settings → geckox.net Store** → **Create API key**. Copy the key id (`gxk_…`) and the secret (`gxs_…`). The secret is shown once.
    Optionally restrict the key to the geckox.net server's IP address.
 2. On the same page enter the **Webhook URL** of the website (HTTPS) and click **Create secret**. Copy the signing secret (`whsec_…`).
 3. Store all three values in the website's server configuration (environment variables or `wp-config.php`), never in the database or in front-end code.
@@ -216,7 +216,7 @@ http_response_code(204);
 
 ## 9. Staff sign-in from the website admin (optional)
 
-Off by default. Turn it on in **System → geckox.net Store → Website sign-in**.
+Off by default. Turn it on in **Settings → geckox.net Store → Website sign-in**.
 
 The website sends the staff member's browser to:
 

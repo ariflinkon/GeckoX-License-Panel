@@ -14,7 +14,7 @@
  *   POST /api/store/v1/licenses/{public_id}/reset-key           customer lost the key: issue a new one, old one stops
  *   POST /api/store/v1/licenses/{public_id}/devices/{id}/release   customer frees a device slot (limited per 30 days)
  *
- * Every request is signed with an API key created in Admin → System → geckox.net Store:
+ * Every request is signed with an API key created in Admin → Settings → geckox.net Store:
  *   X-GX-Key: key id      X-GX-Timestamp: unix seconds      X-GX-Nonce: 16-64 random characters
  *   X-GX-Signature: hex HMAC-SHA256(secret, METHOD \n PATH?QUERY \n TIMESTAMP \n NONCE \n hex SHA-256(raw body))
  * A nonce is accepted once (replay protection) and the timestamp must be within 5 minutes.

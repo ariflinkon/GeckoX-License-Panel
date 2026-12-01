@@ -272,7 +272,7 @@ final class Admin
         Auth::start();
         $u = Auth::user() ?? Http::redirect('/admin/login');
         if (!TwoFactor::ready()) {
-            throw new ApiError('VALIDATION', 'Apply the database update first (System → Database Updates).');
+            throw new ApiError('VALIDATION', 'Apply the database update first (Settings → Database updates).');
         }
         switch (Http::post('do')) {
             case 'setup':

@@ -17,51 +17,47 @@ final class View
     }
 
     /**
-     * Sidebar: [section title, items]. An item is [path, query, label, permission, icon]
-     * or a submenu [label, permission, icon, items].
+     * Sidebar, arranged like the geckox.net admin: a few top links, then groups (Catalog, Sales, Devices, People, Settings).
+     * [group title, items, collapsed by default]. An item is [path, query, label, permission, icon, children?];
+     * children show under their parent while the parent or one of them is open, like the geckox.net admin.
      */
     private const NAV = [
         ['', [
-            ['/admin', [], 'Overview', 'view', 'home'],
-        ]],
-        ['Customers', [
-            ['/admin/customers', [], 'Customers', 'view', 'users'],
-        ]],
-        ['Products', [
-            ['Device-Based Products', 'view', 'monitor', [
-                ['/admin/products', ['cat' => 'excel'], 'Excel-Based', 'view', 'sheet'],
-                ['/admin/products', ['cat' => 'desktop'], 'Desktop Software', 'view', 'monitor'],
-                ['/admin/products', ['cat' => 'android'], 'Android Apps', 'view', 'android'],
+            ['/admin', [], 'Dashboard', 'view', 'home'],
+        ], false],
+        ['Catalog', [
+            ['/admin/products', [], 'Products', 'view', 'box', [
+                ['/admin/products', ['cat' => 'excel'], 'Excel-based', 'view', 'sheet'],
+                ['/admin/products', ['cat' => 'desktop'], 'Desktop software', 'view', 'monitor'],
+                ['/admin/products', ['cat' => 'android'], 'Android apps', 'view', 'android'],
+                ['/admin/products', ['cat' => 'cloud'], 'Cloud server', 'view', 'cloud'],
+                ['/admin/products', ['cat' => 'self_hosted'], 'Self-hosted', 'view', 'server'],
             ]],
-            ['Server-Based Products', 'view', 'server', [
-                ['/admin/products', ['cat' => 'cloud'], 'Cloud Server', 'view', 'cloud'],
-                ['/admin/products', ['cat' => 'self_hosted'], 'Self-Hosted', 'view', 'server'],
-            ]],
-            ['/admin/products', [], 'All Products', 'view', 'box'],
             ['/admin/plans', [], 'Plans', 'view', 'layers'],
-        ]],
-        ['Licensing', [
+        ], false],
+        ['Sales', [
+            ['/admin/conversions', [], 'Reports', 'view', 'chart'],
             ['/admin/licenses', [], 'Licenses', 'view', 'key'],
             ['/admin/subscriptions', [], 'Subscriptions', 'view', 'refresh'],
             ['/admin/trials', [], 'Trials', 'view', 'clock'],
-        ]],
-        ['Devices & Activity', [
+            ['/admin/shop', [], 'Shop orders', 'view', 'cart'],
+        ], false],
+        ['Devices', [
             ['/admin/devices', [], 'Devices', 'view', 'monitor'],
-            ['/admin/reset-requests', [], 'Reset Requests', 'view', 'swap'],
+            ['/admin/reset-requests', [], 'Reset requests', 'view', 'swap'],
             ['/admin/activations', [], 'Activations', 'view', 'bolt'],
-            ['/admin/verification-logs', [], 'Verification Logs', 'view', 'check'],
-        ]],
-        ['Reports', [
-            ['/admin/conversions', [], 'Trial Conversions', 'view', 'trend'],
-            ['/admin/shop', [], 'WooCommerce Orders', 'view', 'cart'],
-        ]],
-        ['System', [
-            ['/admin/security', [], 'Security Logs', 'logs.security', 'shield'],
-            ['/admin/users', [], 'Admin Users', 'users.manage', 'user'],
-            ['/admin/integrations', [], 'geckox.net Store', 'settings.edit', 'link'],
+            ['/admin/verification-logs', [], 'Verification logs', 'view', 'check'],
+        ], false],
+        ['People', [
+            ['/admin/customers', [], 'Customers', 'view', 'users'],
+            ['/admin/users', [], 'Admin users', 'users.manage', 'user'],
+        ], false],
+        ['Settings', [
             ['/admin/settings', [], 'Settings', 'settings.edit', 'cog'],
-            ['/admin/database', [], 'Database Updates', 'settings.edit', 'database'],
-        ]],
+            ['/admin/integrations', [], 'geckox.net Store', 'settings.edit', 'link'],
+            ['/admin/security', [], 'Security logs', 'logs.security', 'shield'],
+            ['/admin/database', [], 'Database updates', 'settings.edit', 'database'],
+        ], true],
     ];
 
     /** Inline SVG icons (stroke style, 24px grid). */
@@ -102,6 +98,8 @@ final class View
             'chevron' => 'm9 6 6 6-6 6',
             'down' => 'm6 9 6 6 6-6',
             'up' => 'M12 19V5m-6 6 6-6 6 6',
+            'chevronup' => 'm18 15-6-6-6 6',
+            'globe' => 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM2 12h20M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20z',
             'right' => 'M5 12h14m-5-5 5 5-5 5',
             'edit' => 'M4 20h4L19 9l-4-4L4 16zm9-13 4 4',
             'copy' => 'M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1zM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1',
@@ -140,9 +138,8 @@ final class View
         $score = -1;
         $walk = function (array $items) use (&$walk, $current, &$best, &$score): void {
             foreach ($items as $it) {
-                if (is_array($it[3] ?? null)) {
-                    $walk($it[3]);
-                    continue;
+                if (isset($it[5])) {
+                    $walk($it[5]);
                 }
                 [$path, $q] = $it;
                 $u = Http::url($path);
@@ -174,39 +171,40 @@ final class View
     private static function navHtml(array $user): string
     {
         $active = self::activeKey();
-        $item = function (array $it, string $active) use ($user): string {
-            [$path, $q, $label, $perm, $ic] = $it;
-            if (!Auth::can($user, $perm)) {
-                return '';
-            }
-            $on = $active === $path . '?' . http_build_query($q);
+        $key = fn (array $it): string => $it[0] . '?' . http_build_query($it[1]);
+        $link = function (array $it) use ($active, $key): string {
+            $on = $active === $key($it);
 
-            return '<a class="gx-nav-item' . ($on ? ' is-active' : '') . '"' . ($on ? ' aria-current="page"' : '') . ' href="' . self::e(Http::url($path, $q)) . '">' .
-                self::icon($ic, 'h-[18px] w-[18px] shrink-0') . '<span>' . self::e($label) . '</span></a>';
+            return '<a class="gx-nav-item' . ($on ? ' is-active' : '') . '"' . ($on ? ' aria-current="page"' : '') . ' href="' . self::e(Http::url($it[0], $it[1])) . '">' .
+                self::icon($it[4], 'h-6 w-6 shrink-0') . '<span>' . self::e($it[2]) . '</span></a>';
         };
         $html = '';
-        foreach (self::NAV as [$section, $items]) {
+        foreach (self::NAV as [$section, $items, $collapsed]) {
             $inner = '';
+            $hasActive = false;
             foreach ($items as $it) {
-                if (is_array($it[3] ?? null)) {                 // submenu
-                    [$label, $perm, $ic, $children] = $it;
-                    if (!Auth::can($user, $perm)) {
-                        continue;
-                    }
-                    $kids = '';
-                    foreach ($children as $c) {
-                        $kids .= $item($c, $active);
-                    }
-                    $inner .= '<details class="gx-nav-group" open><summary class="gx-nav-item">' .
-                        self::icon($ic, 'h-[18px] w-[18px] shrink-0') . '<span class="flex-1">' . self::e($label) . '</span>' .
-                        self::icon('chevron', 'gx-caret h-4 w-4 shrink-0 transition-transform') . '</summary><div class="gx-nav-sub">' . $kids . '</div></details>';
+                if (!Auth::can($user, $it[3])) {
                     continue;
                 }
-                $inner .= $item($it, $active);
+                $kids = array_values(array_filter($it[5] ?? [], fn ($c) => Auth::can($user, $c[3])));
+                $open = $active === $key($it) || in_array($active, array_map($key, $kids), true);
+                $hasActive = $hasActive || $open;
+                $inner .= $link($it);
+                if ($kids && $open) {
+                    $inner .= '<div class="gx-nav-sub">' . implode('', array_map($link, $kids)) . '</div>';
+                }
             }
-            if ($inner !== '') {
-                $html .= ($section !== '' ? '<div class="gx-nav-section">' . self::e($section) . '</div>' : '') . '<div class="space-y-0.5">' . $inner . '</div>';
+            if ($inner === '') {
+                continue;
             }
+            if ($section === '' && Store::websiteSignInOn()) {     // like "License server" in the geckox.net admin
+                $inner .= '<a class="gx-nav-item" href="' . self::e(Http::url('/admin/to-website')) . '" target="_blank" rel="noopener">' . self::icon('globe', 'h-6 w-6 shrink-0') . '<span>geckox.net admin</span></a>';
+            }
+            $list = '<div class="gx-nav-list">' . $inner . '</div>';
+            $html .= $section === ''
+                ? '<div class="gx-nav-group-sec">' . $list . '</div>'
+                : '<details class="gx-nav-group-sec"' . ($collapsed && !$hasActive ? '' : ' open') . '><summary class="gx-nav-section"><span>' . self::e($section) . '</span>' .
+                    self::icon('chevronup', 'h-5 w-5 shrink-0') . '</summary>' . $list . '</details>';
         }
 
         return $html;
@@ -267,8 +265,8 @@ final class View
     {
         return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' .
             '<meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#0A211F"><title>' . self::e($title) . ' · GeckoX License Admin</title>' .
-            '<link rel="preload" href="' . self::e(Http::url('/assets/fonts/poppins-latin-400-normal.woff2')) . '" as="font" type="font/woff2" crossorigin>' .
-            '<link rel="preload" href="' . self::e(Http::url('/assets/fonts/poppins-latin-600-normal.woff2')) . '" as="font" type="font/woff2" crossorigin>' .
+            '<link rel="preload" href="' . self::e(Http::url('/assets/fonts/outfit-latin-500-normal.woff2')) . '" as="font" type="font/woff2" crossorigin>' .
+            '<link rel="preload" href="' . self::e(Http::url('/assets/fonts/outfit-latin-600-normal.woff2')) . '" as="font" type="font/woff2" crossorigin>' .
             '<link rel="stylesheet" href="' . self::e(self::asset('app.css')) . '"><link rel="icon" type="image/svg+xml" href="' . self::e(Http::url('/assets/favicon.svg')) . '">' .
             '<script src="' . self::e(self::asset('app.js')) . '" defer></script></head>';
     }
@@ -318,8 +316,6 @@ final class View
                     '<a href="' . self::e(Http::url('/admin/customers/assign', ['mode' => 'trial'])) . '">' . self::icon('clock', 'h-4 w-4') . 'Trial</a>' .
                     '<a href="' . self::e(Http::url('/admin/customers/assign', ['cat' => Catalog::CLOUD])) . '">' . self::icon('refresh', 'h-4 w-4') . 'Subscription</a>' : '') . '</div></details>';
         }
-        $site = Store::websiteSignInOn() ? '<a href="' . self::e(Http::url('/admin/to-website')) . '" target="_blank" rel="noopener" class="gx-btn gx-btn-secondary gx-btn-sm !py-2" title="Open the geckox.net admin, signed in">' .
-            self::icon('arrow', 'h-4 w-4') . '<span class="hidden md:block">geckox.net admin</span></a>' : '';
         $who = '<details class="gx-menu"><summary class="flex cursor-pointer items-center gap-3 rounded-full py-1 pl-1 pr-2 hover:bg-white">' .
             '<span class="gx-avatar">' . self::e($initials) . '</span><span class="hidden text-left leading-tight md:block"><span class="block text-sm font-semibold text-gx-ink">' . self::e($user['name']) .
             '</span><span class="block text-xs text-gx-muted">' . self::e(Auth::ROLES[$user['role']] ?? $user['role']) . '</span></span>' . self::icon('down', 'hidden h-4 w-4 text-gx-muted md:block') . '</summary>' .
@@ -330,7 +326,7 @@ final class View
         $top = '<header class="gx-top"><button type="button" class="gx-iconbtn lg:hidden" data-nav-toggle aria-controls="gx-side" aria-label="Open menu">' . self::icon('menu', 'h-6 w-6') . '</button>' .
             '<form method="get" action="' . self::e(Http::url('/admin/search')) . '" class="gx-search" role="search">' . self::icon('search') .
             '<input type="search" name="q" value="' . self::e($_SERVER['REQUEST_URI'] !== null && str_starts_with((string) strtok((string) $_SERVER['REQUEST_URI'], '?'), Http::url('/admin/search')) ? Http::get('q') : '') . '" placeholder="Search customers, licenses, keys, products…" autocomplete="off" aria-label="Search" data-search>' .
-            '<kbd class="gx-kbd">/</kbd></form><div class="ml-auto flex items-center gap-1 sm:gap-2">' . $site . $new . $bell . $who . '</div></header>';
+            '<kbd class="gx-kbd">/</kbd></form><div class="ml-auto flex items-center gap-1 sm:gap-2">' . $new . $bell . $who . '</div></header>';
         $head = '<div class="gx-pagehead"><div class="min-w-0"><h1 class="gx-h1">' . self::e($title) . '</h1>' . ($lead !== '' ? '<p class="gx-lead">' . $lead . '</p>' : '') . '</div>' .
             ($actions !== '' ? '<div class="flex flex-wrap items-center gap-2">' . $actions . '</div>' : '') . '</div>';
 

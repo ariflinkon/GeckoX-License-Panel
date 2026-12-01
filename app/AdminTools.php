@@ -126,7 +126,7 @@ final class AdminTools
     {
         $u = Auth::require('settings.edit');
         if (!Store::ready()) {
-            echo V::page('geckox.net Store', V::card('<div class="gx-note">Apply the 2.0 database update first: ' . V::link('/admin/database', [], 'System → Database Updates') . '.</div>'), $u);
+            echo V::page('geckox.net Store', V::card('<div class="gx-note">Apply the 2.0 database update first: ' . V::link('/admin/database', [], 'Settings → Database updates') . '.</div>'), $u);
             return;
         }
         $base = rtrim((string) Config::get('app_url'), '/') . Http::url(Store::PREFIX);
@@ -179,7 +179,7 @@ final class AdminTools
         $sso = V::card('<p class="text-sm leading-relaxed text-gx-muted">Lets staff open this panel from the geckox.net admin with one click. The website sends a signed link ' .
             '(signed with an API key above, valid 60 seconds, usable once). It signs in the admin here with the <b class="text-gx-ink">same e-mail</b> as the staff member on the website. ' .
             'Admins with two-step sign-in still type their code. Admins without an account here, or disabled ones, are refused.</p>' .
-            '<p class="mt-3 text-sm leading-relaxed text-gx-muted">The other way round, a <b class="text-gx-ink">geckox.net admin</b> button at the top of every page opens the website admin as the staff member with your e-mail. ' .
+            '<p class="mt-3 text-sm leading-relaxed text-gx-muted">The other way round, a <b class="text-gx-ink">geckox.net admin</b> link at the top of the sidebar opens the website admin as the staff member with your e-mail. ' .
             'It is signed with the API key the website uses and goes to <span class="font-mono text-xs">' . V::e((Store::websiteUrl() ?? 'the webhook URL’s site') . '/license-sso') . '</span>. Turn on the matching switch in the website’s License settings too.</p>' .
             V::form('/admin/integrations/sso', '<label class="mt-4 flex items-center gap-3 text-sm font-medium"><input type="checkbox" name="enabled" value="1" class="h-4 w-4"' . ($ssoOn ? ' checked' : '') . '> Allow sign-in from the geckox.net admin</label>' .
                 '<label class="mt-3 flex items-center gap-3 text-sm font-medium"><input type="checkbox" name="out" value="1" class="h-4 w-4"' . (Util::setting('store_sso_out_enabled', '0') === '1' ? ' checked' : '') . '> Show the one-click “geckox.net admin” button here</label>' .
@@ -265,7 +265,7 @@ final class AdminTools
         }
         $url = Store::websiteSignInOn() ? Store::websiteSignInUrl((string) $u['email'], $to) : null;
         if ($url === null) {
-            Http::flash('Sign-in to geckox.net is not set up: turn it on in System → geckox.net Store (it needs the webhook URL and an active API key).', 'error');
+            Http::flash('Sign-in to geckox.net is not set up: turn it on in Settings → geckox.net Store (it needs the webhook URL and an active API key).', 'error');
             Http::redirect('/admin');
         }
         Util::security('info', 'admin.sso_to_website', [], (int) $u['id']);
@@ -288,7 +288,7 @@ final class AdminTools
             exit;
         };
         if (!Store::ready() || Util::setting('store_sso_enabled', '0') !== '1') {
-            $fail('Sign-in from the geckox.net admin is switched off on this panel (System → geckox.net Store → Website sign-in).', 'store.sso_off', 'info');
+            $fail('Sign-in from the geckox.net admin is switched off on this panel (Settings → geckox.net Store → Website sign-in).', 'store.sso_off', 'info');
         }
         if (!Util::rateLimit('sso:ip:' . Util::ip(), 30, 3600)) {
             $fail('Too many sign-in links from this network. Try again later.', 'store.sso_rate_limited');
