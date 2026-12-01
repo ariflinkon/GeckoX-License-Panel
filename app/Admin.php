@@ -1256,6 +1256,8 @@ final class Admin
         $page = max(1, (int) Http::get('page', '1'));
         $kind = Http::get('kind');
         $productId = Http::get('product_id');
+        // ?ending=N: only licenses still running that end within N days (the dashboard tile and the bell link here)
+        $ending = in_array(Http::get('ending'), ['1', '7', '30', '90'], true) ? Http::get('ending') : '';
         $cat = Catalog::valid(Http::get('cat')) ? Http::get('cat') : '';
         if ($type === 'trial') {
             $w = ['l.type = ?'];
@@ -1293,11 +1295,18 @@ final class Admin
             $w[] = 'l.status = ?';
             $p[] = $status;
         }
+        if ($ending !== '') {
+            $col = $type === 'trial' ? 'l.trial_expires_at' : 'l.expires_at';
+            $w[] = "l.status = 'active' AND $col > ? AND $col <= ?" . ($type === 'trial' ? '' : " AND l.type = 'term'");
+            array_push($p, $now, $now + (int) $ending * 86400);
+        }
         $where = implode(' AND ', $w);
         $from = 'FROM licenses l JOIN customers c ON c.id = l.customer_id JOIN products p ON p.id = l.product_id';
         $total = (int) Db::val("SELECT COUNT(*) $from WHERE $where", $p);
+        $endCol = $type === 'trial' ? 'l.trial_expires_at' : 'l.expires_at';
+        $order = $ending !== '' ? "$endCol ASC" : ($status === 'expired' ? "$endCol DESC, l.id DESC" : 'l.id DESC');   // soonest / most recently ended first
         $list = Db::all("SELECT l.*, c.name AS cname, c.pharmacy_name, p.name AS product, p.kind, " . (Catalog::ready() ? 'p.hosting AS product_hosting' : 'NULL AS product_hosting') .
-            " $from WHERE $where ORDER BY l.id DESC LIMIT " . self::PER . ' OFFSET ' . (($page - 1) * self::PER), $p);
+            " $from WHERE $where ORDER BY $order LIMIT " . self::PER . ' OFFSET ' . (($page - 1) * self::PER), $p);
         $rows = [];
         foreach ($list as $l) {
             $prod = ['kind' => $l['kind'], 'hosting' => $l['product_hosting']];
@@ -1320,10 +1329,18 @@ final class Admin
         $statuses = $type === 'trial' ? ['' => 'All', 'active' => 'Active', 'expired' => 'Expired', 'converted' => 'Converted', 'suspended' => 'Suspended', 'revoked' => 'Revoked']
             : ['' => 'All', 'active' => 'Active', 'expired' => 'Ended (period over)', 'suspended' => 'Suspended', 'revoked' => 'Revoked'];
         $kindSel = $type === 'trial' ? '' : V::select('kind', 'Type', ['' => 'All', 'lifetime' => 'Lifetime', 'term' => 'Fixed period'], $kind);
+        $endSel = V::select('ending', 'Ends within', $type === 'trial' ? ['' => 'Any time', '1' => '24 hours', '7' => '7 days'] : ['' => 'Any time', '7' => '7 days', '30' => '30 days', '90' => '90 days'], $ending);
         $filters = '<form method="get" class="mb-4 flex flex-wrap items-end gap-3">' . ($cat !== '' ? '<input type="hidden" name="cat" value="' . V::e($cat) . '">' : '') .
-            V::input('q', 'Search license, key ending, customer, mobile', $q) . self::productFilter($cat !== '' ? $cat : ($type === 'trial' ? null : 'device'), $productId) . V::select('status', 'Status', $statuses, $status) . $kindSel . V::button('Filter', 'secondary') . '</form>';
+            V::input('q', 'Search license, key ending, customer, mobile', $q) . self::productFilter($cat !== '' ? $cat : ($type === 'trial' ? null : 'device'), $productId) . V::select('status', 'Status', $statuses, $status) . $kindSel . $endSel . V::button('Filter', 'secondary') . '</form>';
+        // Say plainly which shortcut is on, with the count and a way back to everything
+        $what = $ending !== '' ? ($type === 'trial' ? 'Trials ending within ' : 'Licenses ending within ') . ($ending === '1' ? '24 hours' : $ending . ' days')
+            : ($status === 'expired' ? ($type === 'trial' ? 'Expired trials' : 'Licenses whose period is over') : '');
+        if ($what !== '') {
+            $filters .= '<div class="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-gx-line bg-gx-mint/60 px-4 py-2.5 text-sm"><span class="font-semibold text-gx-forest">' . V::e($what) . ': ' . $total . '</span>' .
+                '<a class="gx-link" href="' . V::e(Http::url($path, $cat !== '' ? ['cat' => $cat] : [])) . '">Show all</a></div>';
+        }
 
-        return [$rows, V::pager($page, $total, self::PER, ['q' => $q, 'status' => $status, 'kind' => $kind, 'product_id' => $productId, 'cat' => $cat], $path), $filters];
+        return [$rows, V::pager($page, $total, self::PER, ['q' => $q, 'status' => $status, 'kind' => $kind, 'product_id' => $productId, 'cat' => $cat, 'ending' => $ending], $path), $filters];
     }
 
     private static function remaining(int $s): string

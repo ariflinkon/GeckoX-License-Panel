@@ -2,6 +2,16 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.0.2] — 2026-12-01
+
+### Added
+- Licenses list: **Ends within** filter (1, 7, 30 or 90 days), soonest first, with a banner and a "Show all" link; the pager keeps the filter.
+- Bell: new notice for licenses that **ended in the last 30 days**, opening the expired list.
+
+### Changed
+- Bell notices open only the licenses they count: "end within 7 days" → `/admin/licenses?ending=7`, "trials end within 24 hours" → `/admin/trials?ending=1` (they used to open the dashboard or the full list).
+- Sidebar and browser theme colour use the deep green of the geckox.net admin (`#0A211F`); the unused Hind Siliguri font is gone from the Tailwind config.
+
 ## [2.0.1] — 2026-11-30
 
 ### Added
