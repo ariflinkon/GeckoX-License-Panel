@@ -1,5 +1,5 @@
 /**
- * GeckoX admin theme (fresh mint / green, Poppins). Rebuild public/assets/app.css after changing PHP views:
+ * GeckoX admin theme (fresh mint / green, Outfit like the geckox.net admin). Rebuild public/assets/app.css after changing PHP views:
  *   npx tailwindcss@3.4 -c assets-src/tailwind.config.js -i assets-src/app.css -o public/assets/app.css --minify
  * (run from the application folder).
  */
@@ -22,7 +22,9 @@ module.exports = {
           muted: '#5E7068',   // labels, helper text, inactive icons
           danger: '#DC2626',  // Delete buttons and delete confirmations only
           night: '#0A211F',   // sidebar background (deep pine, same as the geckox.net admin)
-          night2: '#12302B',  // sidebar hover / gradient end
+          night2: '#12302B',
+          spark: '#D8FF85',   // the GeckoX Admin's accent: the "Open GeckoX Admin" link
+          aqua: '#7FE7DC',    // the License Server's own accent: app tag, group labels, active pill, top strip  // sidebar hover / gradient end
           leaf: '#16A06A',    // active sidebar pill, chart line "activations"
           teal: '#14A89A',    // chart: fixed-period licenses
           sky: '#3B8BEB',     // chart: verifications / subscriptions, cloud tiles
@@ -36,7 +38,7 @@ module.exports = {
         },
       },
       fontFamily: {
-        sans: ['Poppins', '"Noto Sans Bengali"', 'ui-sans-serif', 'system-ui', '"Segoe UI"', 'Roboto', 'Arial', 'sans-serif'],
+        sans: ['Outfit', '"Noto Sans Bengali"', 'ui-sans-serif', 'system-ui', '"Segoe UI"', 'Roboto', 'Arial', 'sans-serif'],
       },
       boxShadow: {
         soft: '0 1px 2px rgba(15, 80, 55, 0.04), 0 10px 30px -18px rgba(15, 80, 55, 0.22)',

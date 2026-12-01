@@ -13,7 +13,7 @@ anything changes in the panel (activation, renewal, suspension, expiry…)
 
 ## 1. Setup (once)
 
-1. Panel → **System → geckox.net Store** → **Create API key**. Copy the key id (`gxk_…`) and the secret (`gxs_…`). The secret is shown once.
+1. Panel → **Settings → geckox.net Store** → **Create API key**. Copy the key id (`gxk_…`) and the secret (`gxs_…`). The secret is shown once.
    Optionally restrict the key to the geckox.net server's IP address.
 2. On the same page enter the **Webhook URL** of the website (HTTPS) and click **Create secret**. Copy the signing secret (`whsec_…`).
 3. Store all three values in the website's server configuration (environment variables or `wp-config.php`), never in the database or in front-end code.
@@ -216,7 +216,7 @@ http_response_code(204);
 
 ## 9. Staff sign-in from the website admin (optional)
 
-Off by default. Turn it on in **System → geckox.net Store → Website sign-in**.
+Off by default. Turn it on in **Settings → geckox.net Store → Website sign-in**.
 
 The website sends the staff member's browser to:
 
@@ -230,6 +230,21 @@ s = hex HMAC-SHA256(API key secret, "sso\n" + e + "\n" + to + "\n" + t + "\n" + 
 - `to` is a page inside `/admin` (optionally with `?q=` for the search page); anything else opens the overview.
 - Admins with two-step sign-in still type their code; the password is skipped because the website already signed the staff member in.
 - Every accepted or refused link is written to the security log (`admin.sso_login`, `store.sso_*`).
+
+### 9.1 The other way: from the panel to the website admin
+
+Off by default. Turn on **Show the one-click "geckox.net admin" button here** on the same card, and the matching switch in the
+website's License settings. The button sends the admin's browser to:
+
+```
+GET {website}/license-sso?k=KEY_ID&e=EMAIL&to=PATH&t=TIMESTAMP&n=NONCE&s=SIGNATURE
+s = hex HMAC-SHA256(API key secret, "site-sso\n" + e + "\n" + to + "\n" + t + "\n" + n)
+```
+
+- `{website}` is the scheme and host of the webhook URL (HTTPS only); the key is the active key the website called with most recently.
+- The website signs in the **staff account with the same e-mail** (customers and unknown e-mails are refused), within 60 seconds, once per nonce.
+- `to` is a page inside the website admin (`/panel/...`); anything else opens the admin home.
+- The `site-sso` prefix differs from `sso` above, so a link meant for one side never signs anyone in on the other.
 
 ## 10. Security notes
 

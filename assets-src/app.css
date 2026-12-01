@@ -3,10 +3,10 @@
 @tailwind utilities;
 
 /* Poppins, self-hosted (SIL Open Font License, see assets/fonts/Poppins-OFL.txt). No external requests (CSP). */
-@font-face { font-family: 'Poppins'; font-style: normal; font-display: swap; font-weight: 400; src: url('fonts/poppins-latin-400-normal.woff2') format('woff2'); }
-@font-face { font-family: 'Poppins'; font-style: normal; font-display: swap; font-weight: 500; src: url('fonts/poppins-latin-500-normal.woff2') format('woff2'); }
-@font-face { font-family: 'Poppins'; font-style: normal; font-display: swap; font-weight: 600; src: url('fonts/poppins-latin-600-normal.woff2') format('woff2'); }
-@font-face { font-family: 'Poppins'; font-style: normal; font-display: swap; font-weight: 700; src: url('fonts/poppins-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Outfit'; font-style: normal; font-display: swap; font-weight: 400; src: url('fonts/outfit-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Outfit'; font-style: normal; font-display: swap; font-weight: 500; src: url('fonts/outfit-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Outfit'; font-style: normal; font-display: swap; font-weight: 600; src: url('fonts/outfit-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Outfit'; font-style: normal; font-display: swap; font-weight: 700; src: url('fonts/outfit-latin-700-normal.woff2') format('woff2'); }
 
 /*
  * GeckoX License Admin, 2.0 layout: deep-green sidebar, light paper canvas, white cards.
@@ -36,17 +36,24 @@
   .gx-logo { @apply mb-6 flex items-center gap-3 px-3; }
   .gx-logo-word { @apply text-[22px] font-bold leading-none tracking-tight text-white; }
   .gx-logo-sub { @apply mt-1 text-xs text-white/60; }
+  /* Which app this is: the License Server is aqua; the GeckoX Admin (geckox.net/panel) is spark green. */
+  .gx-app-tag { @apply mt-1.5 inline-block rounded-full bg-gx-aqua px-2 py-0.5 text-[10.5px] font-semibold uppercase leading-4 tracking-[0.08em] text-gx-night; }
+  .gx-side { border-top: 3px solid theme('colors.gx.aqua'); }
 
-  .gx-nav-section { @apply mb-1.5 mt-5 px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-white/45; }
-  .gx-nav-item { @apply flex items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] font-medium text-white/80 transition-colors hover:bg-white/[0.07] hover:text-white; }
-  .gx-nav-item svg { @apply text-white/55; }
-  .gx-nav-item:hover svg { @apply text-white/90; }
-  .gx-nav-item.is-active { @apply bg-gx-leaf font-semibold text-white shadow-[0_6px_18px_-8px_rgba(22,160,106,0.9)]; }
-  .gx-nav-item.is-active svg { @apply text-white; }
-  .gx-nav-group > summary { @apply cursor-pointer; }
-  .gx-nav-group[open] > summary .gx-caret { @apply rotate-90; }
-  .gx-nav-sub { @apply ml-[22px] mt-0.5 space-y-0.5 border-l border-white/10 pl-2.5; }
-  .gx-nav-sub .gx-nav-item { @apply py-1.5 text-[13px]; }
+  /* Sidebar menu: same type and rhythm as the geckox.net admin (Outfit 14px); aqua marks the License Server. */
+  .gx-nav-group-sec { @apply mt-6 first:mt-0; }
+  .gx-nav-section { @apply flex cursor-pointer items-center gap-x-3 rounded-lg px-2 py-2 text-sm font-semibold tracking-[0.01em] text-gx-aqua/80 hover:text-gx-aqua; }
+  .gx-nav-section svg { @apply ml-auto text-white/45 transition-transform; }
+  .gx-nav-group-sec:not([open]) > .gx-nav-section svg { @apply rotate-180; }
+  .gx-nav-list { @apply mt-1 space-y-1; }
+  .gx-nav-item { @apply flex items-center gap-x-3 rounded-[10px] px-2 py-2 text-sm font-medium text-white/[0.84] transition-colors hover:bg-white/[0.07] hover:text-white; }
+  .gx-nav-item svg { @apply text-white/50; }
+  .gx-nav-item:hover svg { @apply text-white; }
+  .gx-nav-item.is-active { @apply bg-gx-aqua font-semibold text-gx-night; }
+  .gx-nav-item.is-active svg { @apply text-gx-night; }
+  .gx-nav-switch { @apply mt-2 flex items-center gap-x-3 rounded-[10px] border border-gx-spark/50 bg-gx-spark/10 px-2 py-2 text-sm font-semibold text-gx-spark transition-colors hover:bg-gx-spark hover:text-gx-night; }
+  .gx-nav-sub { @apply ml-[19px] mt-1 space-y-1 border-l border-white/[0.18] pl-3; }
+  .gx-nav-sub .gx-nav-item { @apply py-1.5; }
   .gx-side-foot { @apply border-t border-white/10 px-6 py-4 text-xs leading-relaxed text-white/55; }
   .gx-dot { @apply inline-block h-2 w-2 rounded-full bg-gx-bright; }
 

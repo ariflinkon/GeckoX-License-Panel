@@ -14,7 +14,7 @@
  *   POST /api/store/v1/licenses/{public_id}/reset-key           customer lost the key: issue a new one, old one stops
  *   POST /api/store/v1/licenses/{public_id}/devices/{id}/release   customer frees a device slot (limited per 30 days)
  *
- * Every request is signed with an API key created in Admin → System → geckox.net Store:
+ * Every request is signed with an API key created in Admin → Settings → geckox.net Store:
  *   X-GX-Key: key id      X-GX-Timestamp: unix seconds      X-GX-Nonce: 16-64 random characters
  *   X-GX-Signature: hex HMAC-SHA256(secret, METHOD \n PATH?QUERY \n TIMESTAMP \n NONCE \n hex SHA-256(raw body))
  * A nonce is accepted once (replay protection) and the timestamp must be within 5 minutes.
@@ -603,6 +603,47 @@ final class Store
         $c = Db::one('SELECT * FROM api_clients WHERE id = ?', [$id]) ?? throw new ApiError('NOT_FOUND', 'API key not found', 404);
         Db::update('api_clients', ['status' => 'revoked', 'revoked_at' => Util::now()], 'id = ?', [$id]);
         Util::security('warning', 'store.key_revoked', ['key' => $c['key_id']], $adminId);
+    }
+
+    // ================================================================== sign-in to the website
+
+    /** The website's address (scheme + host), taken from the webhook URL set on the geckox.net Store page. */
+    public static function websiteUrl(): ?string
+    {
+        $u = parse_url(Util::setting('store_webhook_url', ''));
+        if (!is_array($u) || ($u['scheme'] ?? '') !== 'https' || empty($u['host'])) {
+            return null;
+        }
+
+        return 'https://' . $u['host'] . (isset($u['port']) ? ':' . $u['port'] : '');
+    }
+
+    /** True when the topbar shows the one-click "geckox.net admin" button. */
+    public static function websiteSignInOn(): bool
+    {
+        return self::ready() && Util::setting('store_sso_out_enabled', '0') === '1' && self::websiteUrl() !== null;
+    }
+
+    /**
+     * A signed one-time link that opens the geckox.net admin as the staff member with this admin's e-mail.
+     * GET {website}/license-sso?k=KEY_ID&e=EMAIL&to=PATH&t=TS&n=NONCE&s=SIG
+     * s = hex HMAC-SHA256(API key secret, "site-sso\n" + e + "\n" + to + "\n" + t + "\n" + n), 60 seconds, usable once.
+     * Signed with the API key the website uses (the active key it called with most recently).
+     */
+    public static function websiteSignInUrl(string $email, string $to = '/panel'): ?string
+    {
+        $site = self::websiteUrl();
+        $c = $site ? Db::one("SELECT * FROM api_clients WHERE status = 'active' ORDER BY last_used_at DESC, id DESC LIMIT 1") : null;
+        $secret = $c ? Crypto::open($c['secret_enc'], 'api-client') : null;
+        if ($secret === null) {
+            return null;
+        }
+        $email = strtolower(trim($email));
+        $ts = (string) Util::now();
+        $nonce = Crypto::b64u(random_bytes(18));
+        $sig = hash_hmac('sha256', "site-sso\n" . $email . "\n" . $to . "\n" . $ts . "\n" . $nonce, $secret);
+
+        return $site . '/license-sso?' . http_build_query(['k' => $c['key_id'], 'e' => $email, 'to' => $to, 't' => $ts, 'n' => $nonce, 's' => $sig], '', '&', PHP_QUERY_RFC3986);
     }
 
     // ================================================================== webhooks
