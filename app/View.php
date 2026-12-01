@@ -198,7 +198,9 @@ final class View
                 continue;
             }
             if ($section === '' && Store::websiteSignInOn()) {     // like "License server" in the geckox.net admin
-                $inner .= '<a class="gx-nav-item" href="' . self::e(Http::url('/admin/to-website')) . '" target="_blank" rel="noopener">' . self::icon('globe', 'h-6 w-6 shrink-0') . '<span>geckox.net admin</span></a>';
+                // In the GeckoX Admin's own colour (spark), so it reads as "go to the other admin".
+                $inner .= '<a class="gx-nav-switch" href="' . self::e(Http::url('/admin/to-website')) . '" target="_blank" rel="noopener">' . self::icon('globe', 'h-6 w-6 shrink-0') .
+                    '<span class="flex-1">Open GeckoX Admin</span>' . self::icon('arrow', 'h-4 w-4 shrink-0 -rotate-45') . '</a>';
             }
             $list = '<div class="gx-nav-list">' . $inner . '</div>';
             $html .= $section === ''
@@ -264,7 +266,7 @@ final class View
     private static function head(string $title): string
     {
         return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' .
-            '<meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#0A211F"><title>' . self::e($title) . ' · GeckoX License Admin</title>' .
+            '<meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#0A211F"><title>License Server · ' . self::e($title) . '</title>' .
             '<link rel="preload" href="' . self::e(Http::url('/assets/fonts/outfit-latin-500-normal.woff2')) . '" as="font" type="font/woff2" crossorigin>' .
             '<link rel="preload" href="' . self::e(Http::url('/assets/fonts/outfit-latin-600-normal.woff2')) . '" as="font" type="font/woff2" crossorigin>' .
             '<link rel="stylesheet" href="' . self::e(self::asset('app.css')) . '"><link rel="icon" type="image/svg+xml" href="' . self::e(Http::url('/assets/favicon.svg')) . '">' .
@@ -294,7 +296,7 @@ final class View
         $tz = (string) Config::get('display_timezone', 'Asia/Dhaka');
         $side = '<aside class="gx-side" id="gx-side" aria-label="Sidebar"><div class="gx-side-scroll">' .
             '<a href="' . self::e(Http::url('/admin')) . '" class="gx-logo">' . self::logoMark('h-11 w-11 shrink-0') .
-            '<div><div class="gx-logo-word">geckox</div><div class="gx-logo-sub">License Admin</div></div></a>' .
+            '<div><div class="gx-logo-word">geckox</div><div class="gx-app-tag">License Server</div></div></a>' .
             '<nav aria-label="Main">' . $nav . '</nav></div>' .
             '<div class="gx-side-foot">© ' . date('Y') . ' GeckoX Technology<div class="mt-1 flex items-center gap-2"><span class="gx-dot"></span>Times shown in ' . self::e($tz) . '</div></div></aside>' .
             '<div class="gx-scrim" data-nav-close></div>';
@@ -338,7 +340,7 @@ final class View
     /** Sign-in, password reset and error pages: brand panel on the left, form on the right. */
     private static function authPage(string $title, string $body, string $lead): string
     {
-        $side = '<aside class="gx-auth-side"><div class="flex items-center gap-3">' . self::logoMark('h-12 w-12') . '<div><div class="gx-logo-word">geckox</div><div class="gx-logo-sub">License Admin</div></div></div>' .
+        $side = '<aside class="gx-auth-side"><div class="flex items-center gap-3">' . self::logoMark('h-12 w-12') . '<div><div class="gx-logo-word">geckox</div><div class="gx-app-tag">License Server</div></div></div>' .
             '<div class="max-w-md"><p class="text-3xl font-semibold leading-snug">Every key, device and subscription in one place.</p>' .
             '<p class="mt-4 text-sm leading-relaxed text-white/65">Issue licenses, watch activations and keep geckox.net orders in sync. Signed tokens, hashed keys and a full audit trail behind every click.</p></div>' .
             '<div class="text-xs text-white/45">© ' . date('Y') . ' GeckoX Technology</div>' .

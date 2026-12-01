@@ -23,7 +23,8 @@ module.exports = {
           danger: '#DC2626',  // Delete buttons and delete confirmations only
           night: '#0A211F',   // sidebar background (deep pine, same as the geckox.net admin)
           night2: '#12302B',
-          spark: '#D8FF85',   // sidebar group labels and active pill (geckox.net admin accent)  // sidebar hover / gradient end
+          spark: '#D8FF85',   // the GeckoX Admin's accent: the "Open GeckoX Admin" link
+          aqua: '#7FE7DC',    // the License Server's own accent: app tag, group labels, active pill, top strip  // sidebar hover / gradient end
           leaf: '#16A06A',    // active sidebar pill, chart line "activations"
           teal: '#14A89A',    // chart: fixed-period licenses
           sky: '#3B8BEB',     // chart: verifications / subscriptions, cloud tiles

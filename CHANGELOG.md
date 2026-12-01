@@ -9,6 +9,7 @@ Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**
 
 ### Changed
 - Sidebar arranged and typeset like the geckox.net admin: Outfit font (self-hosted, replaces Poppins), 14px menu, spark-green group labels that fold, spark active pill, larger icons. Groups: Dashboard, **Catalog** (Products with its categories underneath, Plans), **Sales** (Reports, Licenses, Subscriptions, Trials, Shop orders), **Devices**, **People** (Customers, Admin users), **Settings** (folded unless open). Page addresses do not change.
+- Easy to tell apart from the GeckoX Admin: an aqua **License Server** tag under the logo, an aqua strip along the top of the sidebar, aqua group labels and active pill, and browser tabs that start with "License Server ·". The link to the GeckoX Admin is drawn in that admin's spark green.
 
 ## [2.0.2] — 2026-12-01
 

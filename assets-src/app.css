@@ -36,18 +36,22 @@
   .gx-logo { @apply mb-6 flex items-center gap-3 px-3; }
   .gx-logo-word { @apply text-[22px] font-bold leading-none tracking-tight text-white; }
   .gx-logo-sub { @apply mt-1 text-xs text-white/60; }
+  /* Which app this is: the License Server is aqua; the GeckoX Admin (geckox.net/panel) is spark green. */
+  .gx-app-tag { @apply mt-1.5 inline-block rounded-full bg-gx-aqua px-2 py-0.5 text-[10.5px] font-semibold uppercase leading-4 tracking-[0.08em] text-gx-night; }
+  .gx-side { border-top: 3px solid theme('colors.gx.aqua'); }
 
-  /* Sidebar menu: same type and rhythm as the geckox.net admin (Outfit 14px, spark group labels, spark active pill). */
+  /* Sidebar menu: same type and rhythm as the geckox.net admin (Outfit 14px); aqua marks the License Server. */
   .gx-nav-group-sec { @apply mt-6 first:mt-0; }
-  .gx-nav-section { @apply flex cursor-pointer items-center gap-x-3 rounded-lg px-2 py-2 text-sm font-semibold tracking-[0.01em] text-gx-spark/80 hover:text-gx-spark; }
+  .gx-nav-section { @apply flex cursor-pointer items-center gap-x-3 rounded-lg px-2 py-2 text-sm font-semibold tracking-[0.01em] text-gx-aqua/80 hover:text-gx-aqua; }
   .gx-nav-section svg { @apply ml-auto text-white/45 transition-transform; }
   .gx-nav-group-sec:not([open]) > .gx-nav-section svg { @apply rotate-180; }
   .gx-nav-list { @apply mt-1 space-y-1; }
   .gx-nav-item { @apply flex items-center gap-x-3 rounded-[10px] px-2 py-2 text-sm font-medium text-white/[0.84] transition-colors hover:bg-white/[0.07] hover:text-white; }
   .gx-nav-item svg { @apply text-white/50; }
   .gx-nav-item:hover svg { @apply text-white; }
-  .gx-nav-item.is-active { @apply bg-gx-spark font-semibold text-gx-night; }
+  .gx-nav-item.is-active { @apply bg-gx-aqua font-semibold text-gx-night; }
   .gx-nav-item.is-active svg { @apply text-gx-night; }
+  .gx-nav-switch { @apply mt-2 flex items-center gap-x-3 rounded-[10px] border border-gx-spark/50 bg-gx-spark/10 px-2 py-2 text-sm font-semibold text-gx-spark transition-colors hover:bg-gx-spark hover:text-gx-night; }
   .gx-nav-sub { @apply ml-[19px] mt-1 space-y-1 border-l border-white/[0.18] pl-3; }
   .gx-nav-sub .gx-nav-item { @apply py-1.5; }
   .gx-side-foot { @apply border-t border-white/10 px-6 py-4 text-xs leading-relaxed text-white/55; }
