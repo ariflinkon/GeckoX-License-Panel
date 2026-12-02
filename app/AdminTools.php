@@ -181,9 +181,12 @@ final class AdminTools
             '(signed with an API key above, valid 60 seconds, usable once). It signs in the admin here with the <b class="text-gx-ink">same e-mail</b> as the staff member on the website. ' .
             'Admins with two-step sign-in still type their code. Admins without an account here, or disabled ones, are refused.</p>' .
             '<p class="mt-3 text-sm leading-relaxed text-gx-muted">The other way round, a <b class="text-gx-ink">geckox.net admin</b> link at the top of the sidebar opens the website admin as the staff member with your e-mail. ' .
-            'It is signed with the API key the website uses and goes to <span class="font-mono text-xs">' . V::e((Store::websiteUrl() ?? 'the webhook URL’s site') . '/license-sso') . '</span>. Turn on the matching switch in the website’s License settings too.</p>' .
+            'It is signed with the API key the website uses and goes to <span class="font-mono text-xs">' . V::e((Store::websiteUrl() ?? 'the address below') . '/license-sso') . '</span>. Turn on the matching switch in the website’s License settings too.</p>' .
             V::form('/admin/integrations/sso', '<label class="mt-4 flex items-center gap-3 text-sm font-medium"><input type="checkbox" name="enabled" value="1" class="h-4 w-4"' . ($ssoOn ? ' checked' : '') . '> Allow sign-in from the geckox.net admin</label>' .
                 '<label class="mt-3 flex items-center gap-3 text-sm font-medium"><input type="checkbox" name="out" value="1" class="h-4 w-4"' . (Util::setting('store_sso_out_enabled', '0') === '1' ? ' checked' : '') . '> Show the one-click “geckox.net admin” button here</label>' .
+                '<div class="mt-4 max-w-md">' . V::input('site_url', 'geckox.net address', Util::setting('store_site_url', ''), 'url', ['placeholder' => Store::websiteUrl() ?? 'https://'],
+                    Util::setting('store_site_url', '') === '' && Store::websiteUrl() !== null ? 'Empty: the webhook URL’s site is used.' : 'The website the button opens, e.g. its home page address. Only the https:// site part is kept.') . '</div>' .
+                (Util::setting('store_sso_out_enabled', '0') === '1' && Store::websiteUrl() === null ? '<p class="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">The button is on, but it needs the geckox.net address above to work.</p>' : '') .
                 '<div class="mt-4">' . V::button('Save', 'secondary gx-btn-sm') . '</div>', ''), 'Website sign-in', '', 'lock');
 
         echo V::page('geckox.net Store', $stats . $intro . $keys . $hook . $sso . $outbox, $u, 'Connect the geckox.net website so purchases issue licenses automatically.');
@@ -250,6 +253,15 @@ final class AdminTools
         if ($out !== (Util::setting('store_sso_out_enabled', '0') === '1')) {
             Util::security('warning', $out ? 'store.sso_out_enabled' : 'store.sso_out_disabled', [], (int) $u['id']);
         }
+        $site = trim(Http::post('site_url'));
+        if ($site !== '' && Store::origin($site) === null) {
+            throw new ApiError('VALIDATION', 'Enter the geckox.net address as a full https:// address.');
+        }
+        $site = $site === '' ? '' : (string) Store::origin($site);
+        if ($site !== Util::setting('store_site_url', '')) {
+            Util::security('warning', 'store.site_url_changed', ['to' => $site], (int) $u['id']);
+        }
+        Util::saveSetting('store_site_url', $site);
         Util::saveSetting('store_sso_enabled', $on ? '1' : '0');
         Util::saveSetting('store_sso_out_enabled', $out ? '1' : '0');
         Http::flash('Website sign-in saved.');
@@ -266,8 +278,10 @@ final class AdminTools
         }
         $url = Store::websiteSignInOn() ? Store::websiteSignInUrl((string) $u['email'], $to) : null;
         if ($url === null) {
-            Http::flash('Sign-in to geckox.net is not set up: turn it on in Settings → geckox.net Store (it needs the webhook URL and an active API key).', 'error');
-            Http::redirect('/admin');
+            $why = !Store::websiteButtonOn() ? 'turn on the button in Settings → geckox.net Store → Website sign-in.'
+                : (Store::websiteUrl() === null ? 'type the geckox.net address in Settings → geckox.net Store → Website sign-in.' : 'create an API key in Settings → geckox.net Store.');
+            Http::flash('Sign-in to geckox.net is not ready yet: ' . $why, 'error');
+            Http::redirect(Auth::can($u, 'settings.edit') ? '/admin/integrations' : '/admin');
         }
         Util::security('info', 'admin.sso_to_website', [], (int) $u['id']);
         header('Referrer-Policy: no-referrer');

@@ -198,7 +198,7 @@ final class View
             if ($inner === '') {
                 continue;
             }
-            if ($section === '' && Store::websiteSignInOn()) {     // like "License server" in the geckox.net admin
+            if ($section === '' && Store::websiteButtonOn()) {     // like "License server" in the geckox.net admin
                 // In the GeckoX Admin's own colour (spark), so it reads as "go to the other admin".
                 $inner .= '<a class="gx-nav-switch" href="' . self::e(Http::url('/admin/to-website')) . '" target="_blank" rel="noopener">' . self::icon('globe', 'h-6 w-6 shrink-0') .
                     '<span class="flex-1">Open GeckoX Admin</span>' . self::icon('arrow', 'h-4 w-4 shrink-0 -rotate-45') . '</a>';
