@@ -104,6 +104,23 @@ Active products with what can be sold. Use it to map WooCommerce/website product
 ] }
 ```
 
+### `PUT /api/store/v1/products/{code}`
+A product made on geckox.net is added here too (the website calls this when a software product is created or saved).
+A new code creates the product with this panel's default trial lengths, devices and offline days. An existing code only gets
+its `name`, `description`, `version`, `download_url` and `active` (on sale / retired) updated, so policies set in this panel
+are never overwritten. With `"create_only": true` an existing code is refused with `409 CONFLICT` (the website then tries
+another code).
+
+```json
+{ "category": "desktop", "name": "Shop POS Desk", "description": "Point of sale for small shops",
+  "download_url": "https://…/pos.zip", "active": true, "create_only": true }
+```
+
+`category`: `excel`, `desktop`, `android` (device licenses, code `A-Z0-9`, 2–16) or `cloud`, `self_hosted` (subscriptions,
+code `A-Za-z0-9-`, 2–16; `hosting` = `cloud` / `self_hosted` / `both`). The license-key prefix is made from the code.
+Answer: `{ "created": true, "product": { "code": "SHOPPOSDESK", "name": "…", "status": "active", "kind": "device", "categories": ["desktop"] } }`.
+New server products still need a plan in this panel before they can be sold.
+
 ## 5. Orders
 
 ### `POST /api/store/v1/orders`

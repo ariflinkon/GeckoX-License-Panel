@@ -2,6 +2,11 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.0.8] — 2026-12-02
+
+### Added
+- **Products made on geckox.net appear here too.** New Store API endpoint `PUT /api/store/v1/products/{code}`. A new code creates the product with this panel's defaults; an existing one only gets its name, description, version, download link and on-sale status. With `create_only`, an existing code is refused (`409 CONFLICT`), so the website never takes over another product. Logged as `product.created` / `product.updated` with `via: website`. No database update.
+
 ## [2.0.7] — 2026-12-02
 
 ### Added
