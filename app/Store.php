@@ -610,18 +610,36 @@ final class Store
     /** The website's address (scheme + host), taken from the webhook URL set on the geckox.net Store page. */
     public static function websiteUrl(): ?string
     {
-        $u = parse_url(Util::setting('store_webhook_url', ''));
-        if (!is_array($u) || ($u['scheme'] ?? '') !== 'https' || empty($u['host'])) {
+        foreach ([Util::setting('store_site_url', ''), Util::setting('store_webhook_url', '')] as $raw) {   // the address typed in Website sign-in, else the webhook's site
+            if (($origin = self::origin($raw)) !== null) {
+                return $origin;
+            }
+        }
+
+        return null;
+    }
+
+    /** "https://host[:port]" from a full https address, or null. */
+    public static function origin(string $raw): ?string
+    {
+        $u = parse_url(trim($raw));
+        if (!is_array($u) || strtolower($u['scheme'] ?? '') !== 'https' || empty($u['host'])) {
             return null;
         }
 
-        return 'https://' . $u['host'] . (isset($u['port']) ? ':' . $u['port'] : '');
+        return 'https://' . strtolower($u['host']) . (isset($u['port']) ? ':' . $u['port'] : '');
     }
 
-    /** True when the topbar shows the one-click "geckox.net admin" button. */
+    /** True when the sidebar shows the one-click "Open GeckoX Admin" link (it explains what is missing if the link can't be signed yet). */
+    public static function websiteButtonOn(): bool
+    {
+        return self::ready() && Util::setting('store_sso_out_enabled', '0') === '1';
+    }
+
+    /** True when the one-click link to the geckox.net admin can be signed. */
     public static function websiteSignInOn(): bool
     {
-        return self::ready() && Util::setting('store_sso_out_enabled', '0') === '1' && self::websiteUrl() !== null;
+        return self::websiteButtonOn() && self::websiteUrl() !== null;
     }
 
     /**

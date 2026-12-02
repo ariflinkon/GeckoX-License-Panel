@@ -2,6 +2,12 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.0.5] — 2026-12-02
+
+### Changed
+- **Open GeckoX Admin** shows in the sidebar as soon as "Show the one-click button" is ticked. If something is still missing, clicking it opens Settings → geckox.net Store and says exactly what to add (the geckox.net address, or an API key) instead of hiding the button.
+- Website sign-in card has its own **geckox.net address** field (`store_site_url`, only the https:// site part is kept, changes go to the security log). The webhook URL's site is still used when it is empty.
+
 ## [2.0.4] — 2026-12-02
 
 ### Changed
