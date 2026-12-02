@@ -17,7 +17,7 @@ anything changes in the panel (activation, renewal, suspension, expiry…)
    Optionally restrict the key to the geckox.net server's IP address.
 2. On the same page enter the **Webhook URL** of the website (HTTPS) and click **Create secret**. Copy the signing secret (`whsec_…`).
 3. Store all three values in the website's server configuration (environment variables or `wp-config.php`), never in the database or in front-end code.
-4. Set the panel cron job to run every 5 minutes (hPanel → Advanced → Cron Jobs): `/usr/bin/php /home/<user>/domains/license.geckox.net/public_html/bin/cron.php`. It retries webhooks.
+4. Set the panel cron job to run every 5 minutes (hPanel → Advanced → Cron Jobs): `/usr/bin/php /home/<user>/domains/geckox.net/public_html/license/bin/cron.php`. It retries webhooks.
 
 ## 2. Signing requests
 

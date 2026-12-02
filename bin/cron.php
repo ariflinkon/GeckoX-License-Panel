@@ -1,7 +1,8 @@
 <?php
 /**
  * Scheduled maintenance. Hostinger hPanel → Advanced → Cron Jobs, every 5 minutes (webhook retries) or at least hourly:
- *   /usr/bin/php /home/<user>/domains/license.geckox.net/public_html/bin/cron.php
+ *   /usr/bin/php /home/<user>/domains/geckox.net/public_html/license/bin/cron.php
+ *   (the panel lives in the license/ folder of geckox.net; license.geckox.net points there)
  * - sends queued geckox.net webhooks (retries with back-off)
  * - marks ended trials as expired
  * - deletes used/expired nonces and old rate-limit buckets
