@@ -100,6 +100,7 @@ final class Store
             $out = match (true) {
                 $method === 'GET' && $seg === ['ping'] => ['pong' => true, 'server_time' => Util::now(), 'client' => self::$client['name']],
                 $method === 'GET' && $seg === ['catalog'] => self::catalog(),
+                $method === 'PUT' && count($seg) === 2 && $seg[0] === 'products' => self::upsertProduct($seg[1], $in),
                 $method === 'PUT' && count($seg) === 2 && $seg[0] === 'customers' => ['customer' => self::customerOut(self::upsertCustomer($seg[1], $in, true))],
                 $method === 'GET' && count($seg) === 2 && $seg[0] === 'customers' => self::customerWithLicenses($seg[1]),
                 $method === 'POST' && $seg === ['orders'] => self::order($in),
@@ -193,6 +194,91 @@ final class Store
         }
 
         return ['products' => $products];
+    }
+
+    /**
+     * PUT /products/{code}: a product made on geckox.net appears here too. A new code creates the product with the panel's
+     * defaults (trial lengths, devices, offline days); an existing one only gets its name, description, version,
+     * download link and status updated, so policies set in this panel are never overwritten from the website.
+     */
+    private static function upsertProduct(string $code, array $in): array
+    {
+        $category = (string) ($in['category'] ?? '');
+        if (!Catalog::valid($category)) {
+            throw new ApiError('VALIDATION', 'category must be one of: ' . implode(', ', array_keys(Catalog::CATEGORIES)) . '.');
+        }
+        $device = Catalog::isDeviceCategory($category);
+        $code = $device ? strtoupper($code) : $code;
+        if (!preg_match($device ? '/^[A-Z0-9]{2,16}$/' : '/^[A-Za-z0-9-]{2,16}$/', $code)) {
+            throw new ApiError('VALIDATION', 'Product code: letters and digits only, 2–16 characters' . ($device ? '' : ' (and -)') . '.');
+        }
+        $name = trim((string) ($in['name'] ?? ''));
+        if ($name === '' || mb_strlen($name) > 160) {
+            throw new ApiError('VALIDATION', 'name is required (up to 160 characters).');
+        }
+        $download = isset($in['download_url']) && $in['download_url'] !== '' ? (string) $in['download_url'] : null;
+        if ($download !== null && !preg_match('#^https://#i', $download)) {
+            throw new ApiError('VALIDATION', 'download_url must start with https://.');
+        }
+        $row = ['name' => $name, 'description' => mb_substr(trim((string) ($in['description'] ?? '')), 0, 2000) ?: null,
+            'status' => ($in['active'] ?? true) ? 'active' : 'retired', 'updated_at' => Util::now()];
+        if (isset($in['version']) && preg_match('/^[0-9A-Za-z.\-]{1,20}$/', (string) $in['version'])) {
+            $row['version'] = (string) $in['version'];
+        }
+        if (Catalog::platformsReady() && $device) {
+            $row['download_url'] = $download;
+        }
+
+        $prev = Db::one('SELECT * FROM products WHERE code = ?', [$code]);
+        if ($prev && !empty($in['create_only'])) {
+            throw new ApiError('CONFLICT', 'Another product already uses the code ' . $code . '.', 409);
+        }
+        if ($prev) {
+            Db::update('products', $row, 'id = ?', [(int) $prev['id']]);
+            Util::event('store', self::SOURCE, null, null, 'product.updated', ['product' => $code, 'via' => 'website']);
+            $created = false;
+        } else {
+            $hasV2 = !in_array('2026_11_10_001_products_release_info', Migrator::pending(), true);
+            if (!$device && !$hasV2) {
+                throw new ApiError('NOT_CONFIGURED', 'Run Admin → Database Updates before adding cloud or self-hosted products.', 503);
+            }
+            $prefix = self::keyPrefix($code);
+            $new = $row + ['code' => $code, 'key_prefix' => $prefix, 'version' => $row['version'] ?? '1.0.0', 'policy_version' => 1, 'created_at' => Util::now()];
+            if ($hasV2) {
+                $new['kind'] = $device ? 'device' : 'installation';
+            }
+            if (Catalog::ready()) {
+                $hosting = (string) ($in['hosting'] ?? $category);
+                $new['hosting'] = $device ? null : (isset(Catalog::HOSTING[$hosting]) ? $hosting : $category);
+            }
+            if (Catalog::platformsReady()) {
+                $new['platform'] = $device ? $category : null;
+            }
+            if (!$device) {
+                $new['trial_options'] = '1440,4320,10080,20160';
+            }
+            Db::insert('products', $new);
+            Util::event('store', self::SOURCE, null, null, 'product.created', ['product' => $code, 'category' => $category, 'via' => 'website']);
+            $created = true;
+        }
+        $p = Db::one('SELECT * FROM products WHERE code = ?', [$code]);
+
+        return ['created' => $created, 'product' => ['code' => $p['code'], 'name' => $p['name'], 'status' => $p['status'],
+            'kind' => Catalog::isServer($p) ? 'subscription' : 'device', 'categories' => Catalog::categoriesOf($p)]];
+    }
+
+    /** A free license-key prefix made from the code: PSEM → PSEM, GECKOXPOS → GECKOXPO, then GECKOXP2… when taken. */
+    private static function keyPrefix(string $code): string
+    {
+        $base = substr(preg_replace('/[^A-Z0-9]/', '', strtoupper($code)) ?: 'GX', 0, 8);
+        $base = strlen($base) < 2 ? $base . 'X' : $base;
+        for ($i = 0; $i < 100; $i++) {
+            $try = $i === 0 ? $base : substr($base, 0, 8 - strlen((string) ($i + 1))) . ($i + 1);
+            if (!Db::one('SELECT id FROM products WHERE key_prefix = ?', [$try])) {
+                return $try;
+            }
+        }
+        throw new ApiError('VALIDATION', 'Could not find a free key prefix for ' . $code . '.');
     }
 
     // ================================================================== customers
