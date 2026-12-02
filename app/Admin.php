@@ -72,6 +72,7 @@ final class Admin
                 'GET /admin/website-orders' => self::websiteOrders(),
                 'POST /admin/orders/delete' => self::ordersDelete(),
                 'POST /admin/orders/restore' => self::ordersRestore(),
+                'POST /admin/orders/purge' => self::ordersPurge(),
                 'POST /admin/settings/woo' => self::wooSecret(),
                 'GET /admin/export' => self::export(),
                 'POST /admin/customers/delete' => self::customerDelete(),
@@ -1981,7 +1982,7 @@ final class Admin
         $q = Http::get('q');
         $deleted = Http::get('show') === 'deleted';
         $page = max(1, (int) Http::get('page', '1'));
-        $w = 's.source = ? AND s.status ' . ($deleted ? "= 'deleted'" : "<> 'deleted'");
+        $w = 's.source = ? AND s.status ' . ($deleted ? "= 'deleted'" : "NOT IN ('deleted','purged')");
         $p = [$source];
         if ($q !== '') {
             $w .= ' AND (s.order_number LIKE ? OR s.order_ref = ? OR c.name LIKE ? OR c.pharmacy_name LIKE ? OR c.email LIKE ? OR c.mobile LIKE ?)';
@@ -2012,13 +2013,18 @@ final class Admin
                 $row[] = '<div class="flex justify-end">' . $link . '</div>';
             } elseif ($canRestore) {
                 $was = self::deletedFrom((string) $r['message']);
-                array_unshift($row, $was ? '<input type="checkbox" form="gx-bulk-restore" name="ids[]" value="' . (int) $r['id'] . '" class="h-4 w-4" aria-label="Select order #' . V::e($r['order_number']) . '">' : '');
-                $row[] = $was ? '<div class="flex justify-end">' . V::form('/admin/orders/restore', '<input type="hidden" name="ids[]" value="' . (int) $r['id'] . '">' . $back .
-                    V::button('Restore', 'secondary gx-btn-sm'), '') . '</div>' : '<span class="text-xs text-gx-muted" title="Removed when its license was deleted">—</span>';
+                array_unshift($row, '<input type="checkbox" form="gx-bulk-deleted" name="ids[]" value="' . (int) $r['id'] . '" class="h-4 w-4" aria-label="Select order #' . V::e($r['order_number']) . '">');
+                [$plink, $pmodal] = V::confirmModal('purge-' . $r['id'], 'Delete forever', 'Delete order #' . $r['order_number'] . ' forever?',
+                    'Its details are erased and it cannot be restored. A license it issued is not touched. Only a blank marker of the order line stays, so this order can never issue a license again.',
+                    V::form('/admin/orders/purge', '<input type="hidden" name="ids[]" value="' . (int) $r['id'] . '">' . $back .
+                        '<div class="flex justify-end gap-2">' . V::modalCancel() . V::button('Delete forever', 'danger') . '</div>', ''));
+                $modals .= $pmodal;
+                $row[] = '<div class="flex justify-end gap-1.5">' . ($was ? V::form('/admin/orders/restore', '<input type="hidden" name="ids[]" value="' . (int) $r['id'] . '">' . $back .
+                    V::button('Restore', 'secondary gx-btn-sm'), '') : '') . $plink . '</div>';
             }
             return $row;
         }, $list);
-        $c = fn(string $and = '') => (int) Db::val("SELECT COUNT(*) FROM shop_orders WHERE source = ? AND status <> 'deleted'" . $and, [$source]);
+        $c = fn(string $and = '') => (int) Db::val("SELECT COUNT(*) FROM shop_orders WHERE source = ? AND status NOT IN ('deleted','purged')" . $and, [$source]);
         $kpi = '<div class="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-5">' .
             V::kpi('Order lines', $c(), 'indigo', 'cart') .
             V::kpi('Keys issued', $c(" AND status = 'issued'"), 'green', 'key') .
@@ -2031,8 +2037,12 @@ final class Admin
             '<a class="gx-btn gx-btn-sm ' . ($deleted ? 'gx-btn-primary' : 'gx-btn-secondary') . '" href="' . V::e(Http::url($path, ['show' => 'deleted'])) . '">Deleted (' . $nDeleted . ')</a></div>';
         $bulk = '';
         if ($canRestore && $list) {
-            $bulk = '<form id="gx-bulk-restore" method="post" action="' . V::e(Http::url('/admin/orders/restore')) . '" class="ml-auto self-end">' . V::csrf() . $back .
-                V::button('Restore selected', 'secondary gx-btn-sm') . '</form>';
+            [$plink, $pmodal] = V::confirmModal('purge-bulk', 'Delete selected forever', 'Delete the selected orders forever?',
+                'Tick the orders first. Their details are erased and they cannot be restored. Licenses are not touched.',
+                '<div class="flex justify-end gap-2">' . V::modalCancel() . '<button form="gx-bulk-deleted" formaction="' . V::e(Http::url('/admin/orders/purge')) . '" class="gx-btn gx-btn-danger">Delete forever</button></div>');
+            $modals .= $pmodal;
+            $bulk = '<form id="gx-bulk-deleted" method="post" action="' . V::e(Http::url('/admin/orders/restore')) . '" class="ml-auto flex items-center gap-2 self-end">' . V::csrf() . $back .
+                V::button('Restore selected', 'secondary gx-btn-sm') . $plink . '</form>';
         }
         if ($canDelete && $list) {
             [$blink, $bmodal] = V::confirmModal('orders-bulk', 'Delete selected', 'Delete the selected orders?',
@@ -2118,6 +2128,29 @@ final class Admin
         }
         Util::security('info', 'admin.orders_restored', ['ids' => $ids, 'restored' => $done], (int) $u['id']);
         Http::flash($done . ' order line' . ($done === 1 ? '' : 's') . ' restored.');
+        Http::redirect($back, ['show' => 'deleted']);
+    }
+
+    /**
+     * "Delete forever" from the Deleted tab: erases the line's details (name, customer, note, key, license link). The
+     * bare order/line reference stays as status "purged", hidden everywhere, so the same order line can never issue a
+     * license again. Licenses are not touched.
+     */
+    private static function ordersPurge(): void
+    {
+        $u = Auth::require('records.delete');
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['ids'] ?? [])))));
+        $back = in_array(Http::post('back'), ['/admin/shop', '/admin/website-orders'], true) ? Http::post('back') : '/admin/shop';
+        if (!$ids) {
+            throw new ApiError('VALIDATION', 'Tick at least one order to delete forever.');
+        }
+        $done = 0;
+        foreach ($ids as $id) {
+            $done += Db::q("UPDATE shop_orders SET status = 'purged', order_number = NULL, item_name = NULL, customer_id = NULL, license_id = NULL, key_enc = NULL, message = NULL, updated_at = ?
+                WHERE id = ? AND status = 'deleted'", [Util::now(), $id])->rowCount();
+        }
+        Util::security('warning', 'admin.orders_purged', ['ids' => $ids, 'purged' => $done], (int) $u['id']);
+        Http::flash($done . ' order line' . ($done === 1 ? '' : 's') . ' deleted forever.');
         Http::redirect($back, ['show' => 'deleted']);
     }
 
