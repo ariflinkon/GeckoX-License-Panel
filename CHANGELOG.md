@@ -5,7 +5,7 @@ Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**
 ## [2.0.6] — 2026-12-02
 
 ### Added
-- **Delete orders** (fake or test orders) on GeckoX orders and WooCommerce orders: a Delete button on each row, or tick several and use **Delete selected**. A reason is asked for and written to the security log (`admin.orders_deleted`). The line moves to a **Deleted** tab; it is kept as a record (status `deleted`, stored key wiped) so the same order line can never issue a license again. For a single order, a box also deletes its license and devices permanently. Super Admin only (`records.delete`). No database update.
+- **Delete orders** (fake or test orders) on GeckoX orders and WooCommerce orders: a Delete button on each row, or tick several and use **Delete selected**. A reason is asked for and written to the security log (`admin.orders_deleted`). The line moves to a **Deleted** tab; it is kept as a record (status `deleted`, stored key wiped) so the same order line can never issue a license again. For a single order, a box also deletes its license and devices permanently. **Restore** (per row or Restore selected) on the Deleted tab puts a line back with the status it had (`admin.orders_restored` in the security log); a line whose license was deleted comes back as cancelled. Super Admin only (`records.delete`). No database update.
 
 ## [2.0.5] — 2026-12-02
 

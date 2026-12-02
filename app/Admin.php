@@ -71,6 +71,7 @@ final class Admin
                 'GET /admin/shop' => self::shopOrders(),
                 'GET /admin/website-orders' => self::websiteOrders(),
                 'POST /admin/orders/delete' => self::ordersDelete(),
+                'POST /admin/orders/restore' => self::ordersRestore(),
                 'POST /admin/settings/woo' => self::wooSecret(),
                 'GET /admin/export' => self::export(),
                 'POST /admin/customers/delete' => self::customerDelete(),
@@ -1990,9 +1991,10 @@ final class Admin
         $list = Db::all("SELECT s.*, l.public_id, c.name AS cname, c.pharmacy_name FROM shop_orders s LEFT JOIN licenses l ON l.id = s.license_id LEFT JOIN customers c ON c.id = s.customer_id
             WHERE $w ORDER BY s.id DESC LIMIT " . self::PER . ' OFFSET ' . (($page - 1) * self::PER), $p);
         $canDelete = !$deleted && Auth::can($u, 'records.delete');
+        $canRestore = $deleted && Auth::can($u, 'records.delete');
         $back = '<input type="hidden" name="back" value="' . V::e($path) . '">';
         $modals = '';
-        $rows = array_map(function ($r) use ($canDelete, $back, &$modals) {
+        $rows = array_map(function ($r) use ($canDelete, $canRestore, $back, &$modals) {
             $row = [V::e(Util::dt($r['created_at'])), '<span class="font-semibold">#' . V::e($r['order_number']) . '</span>', V::e($r['item_name']), V::e(self::shopAction((string) $r['action'])),
                 V::badge($r['status']), $r['license_id'] ? V::link('/admin/licenses/view', ['id' => $r['license_id']], (string) $r['public_id']) : '-',
                 $r['customer_id'] && $r['cname'] !== null ? V::link('/admin/customers/view', ['id' => $r['customer_id']], $r['cname'] . ($r['pharmacy_name'] ? ' · ' . $r['pharmacy_name'] : '')) : '-', V::e($r['message'])];
@@ -2000,14 +2002,19 @@ final class Admin
                 $lic = $r['license_id'] ? '<label class="mb-4 flex items-start gap-3 text-sm"><input type="checkbox" name="with_license" value="1" class="mt-0.5 h-4 w-4"> <span>Also delete license <b>' .
                     V::e((string) $r['public_id']) . '</b> and its devices permanently (for a fake order).</span></label>' : '';
                 [$link, $modal] = V::confirmModal('order-' . $r['id'], 'Delete', 'Delete order #' . $r['order_number'] . '?',
-                    'The order line leaves this list and is kept only as a record, so the same order can never issue a license again. ' .
-                    ($r['license_id'] ? 'Its license keeps working unless you tick the box below.' : 'It has no license.'),
+                    'It moves to the Deleted tab, where you can restore it. While deleted, the same order can never issue a license. ' .
+                    ($r['license_id'] ? 'Its license keeps working unless you tick the box below (a deleted license cannot be restored).' : 'It has no license.'),
                     V::form('/admin/orders/delete', '<input type="hidden" name="ids[]" value="' . (int) $r['id'] . '">' . $back .
                         V::input('reason', 'Reason', 'Fake order', 'text', ['required' => true, 'maxlength' => 150]) . $lic .
                         '<div class="flex justify-end gap-2">' . V::modalCancel() . V::button('Delete order', 'danger') . '</div>', 'space-y-3'));
                 $modals .= $modal;
                 array_unshift($row, '<input type="checkbox" form="gx-bulk-del" name="ids[]" value="' . (int) $r['id'] . '" class="h-4 w-4" aria-label="Select order #' . V::e($r['order_number']) . '">');
                 $row[] = '<div class="flex justify-end">' . $link . '</div>';
+            } elseif ($canRestore) {
+                $was = self::deletedFrom((string) $r['message']);
+                array_unshift($row, $was ? '<input type="checkbox" form="gx-bulk-restore" name="ids[]" value="' . (int) $r['id'] . '" class="h-4 w-4" aria-label="Select order #' . V::e($r['order_number']) . '">' : '');
+                $row[] = $was ? '<div class="flex justify-end">' . V::form('/admin/orders/restore', '<input type="hidden" name="ids[]" value="' . (int) $r['id'] . '">' . $back .
+                    V::button('Restore', 'secondary gx-btn-sm'), '') . '</div>' : '<span class="text-xs text-gx-muted" title="Removed when its license was deleted">—</span>';
             }
             return $row;
         }, $list);
@@ -2023,9 +2030,13 @@ final class Admin
             '<a class="gx-btn gx-btn-sm ' . ($deleted ? 'gx-btn-secondary' : 'gx-btn-primary') . '" href="' . V::e(Http::url($path)) . '">Orders</a>' .
             '<a class="gx-btn gx-btn-sm ' . ($deleted ? 'gx-btn-primary' : 'gx-btn-secondary') . '" href="' . V::e(Http::url($path, ['show' => 'deleted'])) . '">Deleted (' . $nDeleted . ')</a></div>';
         $bulk = '';
+        if ($canRestore && $list) {
+            $bulk = '<form id="gx-bulk-restore" method="post" action="' . V::e(Http::url('/admin/orders/restore')) . '" class="ml-auto self-end">' . V::csrf() . $back .
+                V::button('Restore selected', 'secondary gx-btn-sm') . '</form>';
+        }
         if ($canDelete && $list) {
             [$blink, $bmodal] = V::confirmModal('orders-bulk', 'Delete selected', 'Delete the selected orders?',
-                'Tick the orders in the list first. They leave this list and are kept only as a record, so they can never issue a license again. Their licenses keep working.',
+                'Tick the orders in the list first. They move to the Deleted tab, where you can restore them. Their licenses keep working.',
                 '<form id="gx-bulk-del" method="post" action="' . V::e(Http::url('/admin/orders/delete')) . '" class="space-y-3">' . V::csrf() . $back .
                     V::input('reason', 'Reason', 'Fake order', 'text', ['required' => true, 'maxlength' => 150]) .
                     '<div class="flex justify-end gap-2">' . V::modalCancel() . V::button('Delete selected', 'danger') . '</div></form>');
@@ -2035,7 +2046,7 @@ final class Admin
         $filters = '<div class="mb-4 flex flex-wrap items-end gap-3"><form method="get" class="flex flex-wrap items-end gap-3">' . ($deleted ? '<input type="hidden" name="show" value="deleted">' : '') .
             V::input('q', 'Order number, customer, e-mail or mobile', $q) . V::button('Search', 'secondary') . '</form>' . $bulk . '</div>';
         $head = ['Time', 'Order', 'Item', 'License type', 'Status', 'License', 'Customer', 'Note'];
-        if ($canDelete) {
+        if ($canDelete || $canRestore) {
             array_unshift($head, '');
             $head[] = '';
         }
@@ -2071,12 +2082,43 @@ final class Admin
                 $lic = LicenseService::deleteLicense((int) $row['license_id'], (int) $u['id'], 'Fake order #' . $row['order_number'] . ': ' . $reason);
                 $licenses[] = $lic['public_id'];
             }
-            Db::update('shop_orders', ['status' => 'deleted', 'key_enc' => null, 'message' => mb_substr('Deleted by an admin: ' . $reason, 0, 255), 'updated_at' => Util::now()], 'id = ?', [$id]);
+            $was = $withLicense && $row['license_id'] ? 'cancelled' : (string) $row['status'];        // its license is gone: restoring brings it back as cancelled
+            Db::update('shop_orders', ['status' => 'deleted', 'key_enc' => null, 'message' => mb_substr('Deleted by an admin (was ' . $was . '): ' . $reason, 0, 255), 'updated_at' => Util::now()], 'id = ?', [$id]);
             $done++;
         }
         Util::security('warning', 'admin.orders_deleted', ['ids' => $ids, 'deleted' => $done, 'licenses_deleted' => $licenses, 'reason' => mb_substr($reason, 0, 150)], (int) $u['id']);
         Http::flash($done . ' order line' . ($done === 1 ? '' : 's') . ' deleted' . ($licenses ? ', with license ' . implode(', ', $licenses) : '') . '.');
         Http::redirect($back);
+    }
+
+    /** The status an order line had before an admin deleted it ("Deleted by an admin (was issued): …"), or null. */
+    private static function deletedFrom(string $message): ?string
+    {
+        return preg_match('/^Deleted by an admin \(was (issued|renewed|refused|refunded|cancelled|pending|error)\)/', $message, $m) ? $m[1] : null;
+    }
+
+    /** Brings deleted order lines back to the list with the status they had. */
+    private static function ordersRestore(): void
+    {
+        $u = Auth::require('records.delete');
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['ids'] ?? [])))));
+        $back = in_array(Http::post('back'), ['/admin/shop', '/admin/website-orders'], true) ? Http::post('back') : '/admin/shop';
+        if (!$ids) {
+            throw new ApiError('VALIDATION', 'Tick at least one order to restore.');
+        }
+        $done = 0;
+        foreach ($ids as $id) {
+            $row = Db::one("SELECT * FROM shop_orders WHERE id = ? AND status = 'deleted'", [$id]);
+            $was = $row ? self::deletedFrom((string) $row['message']) : null;
+            if ($was === null) {
+                continue;
+            }
+            Db::update('shop_orders', ['status' => $was, 'message' => 'Restored by an admin', 'updated_at' => Util::now()], 'id = ?', [$id]);
+            $done++;
+        }
+        Util::security('info', 'admin.orders_restored', ['ids' => $ids, 'restored' => $done], (int) $u['id']);
+        Http::flash($done . ' order line' . ($done === 1 ? '' : 's') . ' restored.');
+        Http::redirect($back, ['show' => 'deleted']);
     }
 
     private static function settingsSave(): void
