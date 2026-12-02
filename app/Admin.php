@@ -69,6 +69,7 @@ final class Admin
                 'GET /admin/verification-logs' => self::verificationLogs(),
                 'GET /admin/conversions' => self::conversions(),
                 'GET /admin/shop' => self::shopOrders(),
+                'GET /admin/website-orders' => self::websiteOrders(),
                 'POST /admin/settings/woo' => self::wooSecret(),
                 'GET /admin/export' => self::export(),
                 'POST /admin/customers/delete' => self::customerDelete(),
@@ -1555,9 +1556,12 @@ final class Admin
             $actions = V::card('<div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">' . implode('', $grid) . '</div>', 'Actions');
         }
         $shop = Db::all('SELECT * FROM shop_orders WHERE license_id = ? ORDER BY id', [(int) $l['id']]);
-        if ($shop) {
-            $actions .= V::card(V::table(['Time', 'Order', 'Item', 'Action', 'Status', 'Message'], array_map(fn($r) => [V::e(Util::dt($r['created_at'])), V::e('#' . $r['order_number']),
-                V::e($r['item_name']), V::e(self::shopAction((string) $r['action'])), V::badge($r['status']), V::e($r['message'])], $shop)), 'WooCommerce orders');
+        foreach ([Store::SOURCE => 'GeckoX orders', Shop::SOURCE => 'WooCommerce orders'] as $src => $label) {
+            $mine = array_filter($shop, fn($r) => $r['source'] === $src);
+            if ($mine) {
+                $actions .= V::card(V::table(['Time', 'Order', 'Item', 'Action', 'Status', 'Message'], array_map(fn($r) => [V::e(Util::dt($r['created_at'])), V::e('#' . $r['order_number']),
+                    V::e($r['item_name']), V::e(self::shopAction((string) $r['action'])), V::badge($r['status']), V::e($r['message'])], array_values($mine))), $label);
+            }
         }
 
         $devs = Db::all('SELECT * FROM devices WHERE license_id = ? ORDER BY status, id DESC', [$id]);
@@ -1933,7 +1937,7 @@ final class Admin
         self::out('WooCommerce shop secret', self::wooCard($secret) . '<p class="text-sm">' . V::link('/admin/settings', [], '← Back to System Settings') . '</p>', $u);
     }
 
-    // ================================================================== WooCommerce orders
+    // ================================================================== Orders (GeckoX and WooCommerce, kept apart)
     private static function shopAction(string $a): string
     {
         if ($a === 'lifetime') {
@@ -1948,36 +1952,54 @@ final class Admin
         };
     }
 
+    /** WooCommerce orders: never mixed with GeckoX (geckox.net) orders. */
     private static function shopOrders(): void
     {
         $u = Auth::require('view');
+        $hint = Util::setting('woo_secret_hint', '');
+        $note = $hint === '' ? '<div class="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">The shop is not connected yet. ' .
+            (Auth::can($u, 'settings.edit') ? V::link('/admin/settings', [], 'Set it up in System Settings') . '.' : 'A Super Admin sets it up in System Settings.') . '</div>' : '';
+        self::orderList($u, Shop::SOURCE, '/admin/shop', 'WooCommerce Orders', 'Orders from the WooCommerce shop only. Orders placed on the geckox.net website are in ' .
+            V::link('/admin/website-orders', [], 'GeckoX orders') . '.', $note, 'No shop orders yet.');
+    }
+
+    /** Orders placed on the geckox.net website (Store API): never mixed with WooCommerce orders. */
+    private static function websiteOrders(): void
+    {
+        $u = Auth::require('view');
+        $note = Store::ready() && (int) Db::val("SELECT COUNT(*) FROM api_clients WHERE status = 'active'") > 0 ? '' :
+            '<div class="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">geckox.net is not connected yet. ' .
+            (Auth::can($u, 'settings.edit') ? V::link('/admin/integrations', [], 'Create an API key in geckox.net Store') . '.' : 'A Super Admin sets it up in Settings → geckox.net Store.') . '</div>';
+        self::orderList($u, Store::SOURCE, '/admin/website-orders', 'GeckoX Orders', 'Orders placed on the geckox.net website only. Orders from the WooCommerce shop are in ' .
+            V::link('/admin/shop', [], 'WooCommerce orders') . '.', $note, 'No GeckoX orders yet.');
+    }
+
+    private static function orderList(array $u, string $source, string $path, string $title, string $intro, string $note, string $empty): void
+    {
         $q = Http::get('q');
         $page = max(1, (int) Http::get('page', '1'));
-        $w = '1=1';
-        $p = [];
+        $w = 's.source = ?';
+        $p = [$source];
         if ($q !== '') {
-            $w = '(s.order_number LIKE ? OR s.order_ref = ? OR c.name LIKE ? OR c.pharmacy_name LIKE ? OR c.email LIKE ? OR c.mobile LIKE ?)';
-            $p = ['%' . $q . '%', $q, '%' . $q . '%', '%' . $q . '%', '%' . $q . '%', '%' . $q . '%'];
+            $w .= ' AND (s.order_number LIKE ? OR s.order_ref = ? OR c.name LIKE ? OR c.pharmacy_name LIKE ? OR c.email LIKE ? OR c.mobile LIKE ?)';
+            array_push($p, '%' . $q . '%', $q, '%' . $q . '%', '%' . $q . '%', '%' . $q . '%', '%' . $q . '%');
         }
         $total = (int) Db::val("SELECT COUNT(*) FROM shop_orders s LEFT JOIN customers c ON c.id = s.customer_id WHERE $w", $p);
         $list = Db::all("SELECT s.*, l.public_id, c.name AS cname, c.pharmacy_name FROM shop_orders s LEFT JOIN licenses l ON l.id = s.license_id LEFT JOIN customers c ON c.id = s.customer_id
             WHERE $w ORDER BY s.id DESC LIMIT " . self::PER . ' OFFSET ' . (($page - 1) * self::PER), $p);
         $rows = array_map(fn($r) => [V::e(Util::dt($r['created_at'])), '<span class="font-semibold">#' . V::e($r['order_number']) . '</span>', V::e($r['item_name']), V::e(self::shopAction((string) $r['action'])),
             V::badge($r['status']), $r['license_id'] ? V::link('/admin/licenses/view', ['id' => $r['license_id']], (string) $r['public_id']) : '-',
-            $r['customer_id'] && $r['cname'] !== null ? V::link('/admin/customers/view', ['id' => $r['customer_id']], $r['cname'] . ' · ' . $r['pharmacy_name']) : '-', V::e($r['message'])], $list);
-        $c = fn(string $sql) => (int) Db::val($sql);
+            $r['customer_id'] && $r['cname'] !== null ? V::link('/admin/customers/view', ['id' => $r['customer_id']], $r['cname'] . ($r['pharmacy_name'] ? ' · ' . $r['pharmacy_name'] : '')) : '-', V::e($r['message'])], $list);
+        $c = fn(string $and = '') => (int) Db::val('SELECT COUNT(*) FROM shop_orders WHERE source = ?' . $and, [$source]);
         $kpi = '<div class="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-5">' .
-            V::kpi('Order lines', $c('SELECT COUNT(*) FROM shop_orders'), 'indigo', 'cart') .
-            V::kpi('Keys issued', $c("SELECT COUNT(*) FROM shop_orders WHERE status = 'issued'"), 'green', 'key') .
-            V::kpi('Renewals', $c("SELECT COUNT(*) FROM shop_orders WHERE status = 'renewed'"), 'sky', 'refresh') .
-            V::kpi('Trials refused', $c("SELECT COUNT(*) FROM shop_orders WHERE status = 'refused'"), 'amber', 'alert', 'already had a trial') .
-            V::kpi('Refunded / cancelled', $c("SELECT COUNT(*) FROM shop_orders WHERE status IN ('refunded','cancelled')"), 'red', 'trend') . '</div>';
-        $hint = Util::setting('woo_secret_hint', '');
-        $note = $hint === '' ? '<div class="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">The shop is not connected yet. ' .
-            (Auth::can($u, 'settings.edit') ? V::link('/admin/settings', [], 'Set it up in System Settings') . '.' : 'A Super Admin sets it up in System Settings.') . '</div>' : '';
+            V::kpi('Order lines', $c(), 'indigo', 'cart') .
+            V::kpi('Keys issued', $c(" AND status = 'issued'"), 'green', 'key') .
+            V::kpi('Renewals', $c(" AND status = 'renewed'"), 'sky', 'refresh') .
+            V::kpi('Trials refused', $c(" AND status = 'refused'"), 'amber', 'alert', 'already had a trial') .
+            V::kpi('Refunded / cancelled', $c(" AND status IN ('refunded','cancelled')"), 'red', 'trend') . '</div>';
         $filters = '<form method="get" class="mb-4 flex flex-wrap items-end gap-3">' . V::input('q', 'Order number, customer, e-mail or mobile', $q) . V::button('Search', 'secondary') . '</form>';
-        self::out('WooCommerce Orders', $kpi . $note . V::card($filters . V::table(['Time', 'Order', 'Item', 'License type', 'Status', 'License', 'Customer', 'Note'], $rows, 'No shop orders yet.') .
-            V::pager($page, $total, self::PER, ['q' => $q], '/admin/shop')), $u);
+        self::out($title, '<p class="mb-4 text-sm text-gx-muted">' . $intro . '</p>' . $kpi . $note . V::card($filters . V::table(['Time', 'Order', 'Item', 'License type', 'Status', 'License', 'Customer', 'Note'], $rows, $empty) .
+            V::pager($page, $total, self::PER, ['q' => $q], $path)), $u);
     }
 
     private static function settingsSave(): void
