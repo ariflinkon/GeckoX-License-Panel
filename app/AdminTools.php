@@ -70,7 +70,7 @@ final class AdminTools
             WHERE c.name LIKE ? OR c.pharmacy_name LIKE ? OR c.email_norm LIKE ? OR c.purchase_ref LIKE ?' . ($mobile !== null && strlen($mobile) >= 4 ? ' OR c.mobile_norm LIKE ?' : '') . ' ORDER BY c.id DESC LIMIT 20',
             array_merge([$like, $like, strtolower($like), $like], $mobile !== null && strlen($mobile) >= 4 ? ['%' . $mobile . '%'] : []));
         $orders = Db::all('SELECT o.*, l.public_id, l.product_id, p.kind FROM shop_orders o LEFT JOIN licenses l ON l.id = o.license_id LEFT JOIN products p ON p.id = l.product_id
-            WHERE o.order_number = ? OR o.order_ref = ? ORDER BY o.id DESC LIMIT 20', [ltrim($q, '#'), ltrim($q, '#')]);
+            WHERE (o.order_number = ? OR o.order_ref = ?) AND o.status <> \'purged\' ORDER BY o.id DESC LIMIT 20', [ltrim($q, '#'), ltrim($q, '#')]);
         $prods = Db::all('SELECT * FROM products WHERE name LIKE ? OR code LIKE ? ORDER BY id LIMIT 10', [$like, $like]);
         $devs = Db::all('SELECT d.id, d.device_name, d.status, d.license_id, l.public_id FROM devices d JOIN licenses l ON l.id = d.license_id WHERE d.device_name LIKE ? OR d.device_id = ? ORDER BY d.id DESC LIMIT 10', [$like, $upper]);
 
@@ -170,7 +170,7 @@ final class AdminTools
             '<span class="text-xs text-gx-muted">' . V::e($w['status'] === 'sent' ? 'delivered ' . Util::dt((int) $w['sent_at']) : ($w['last_error'] ?? ($w['status'] === 'queued' ? 'next try ' . Util::dt((int) $w['next_attempt_at']) : ''))) . '</span>'],
             Db::all('SELECT * FROM webhook_outbox ORDER BY id DESC LIMIT 25'));
         $outbox = V::card(V::table(['Queued', 'Event', 'Status', 'Tries', 'Result'], $log, 'Nothing sent yet.'), 'Recent webhook deliveries', '', 'clock');
-        $orders = (int) Db::val('SELECT COUNT(*) FROM shop_orders WHERE source = ?', [Store::SOURCE]);
+        $orders = (int) Db::val("SELECT COUNT(*) FROM shop_orders WHERE source = ? AND status NOT IN ('deleted','purged')", [Store::SOURCE]);
         $custs = (int) Db::val("SELECT COUNT(*) FROM customers WHERE external_ref LIKE 'geckox:%'");
         $stats = '<div class="mb-6 grid gap-4 sm:grid-cols-3">' . V::kpi('Store customers', $custs, 'green', 'users') . V::kpi('Order lines delivered', $orders, 'sky', 'cart') .
             V::kpi('Webhooks waiting', (int) Db::val("SELECT COUNT(*) FROM webhook_outbox WHERE status = 'queued'"), 'amber', 'bolt') . '</div>' .

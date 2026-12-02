@@ -2,6 +2,11 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.0.7] — 2026-12-02
+
+### Added
+- **Delete forever** on the Deleted tab of GeckoX orders and WooCommerce orders (per row, or tick several and use **Delete selected forever**), after a confirmation. The line's details are erased (order number, item, customer, note, key, license link) and it disappears from every list and from search; only the bare order/line reference stays (status `purged`) so the same order line can never issue a license again. Licenses are not touched. Super Admin only, logged as `admin.orders_purged`. No database update.
+
 ## [2.0.6] — 2026-12-02
 
 ### Added
