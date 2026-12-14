@@ -2,6 +2,22 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.1.0] — 2026-12-14
+
+### Added
+- **Google Drive backup broker** for device products (SamityX Pro first). The workbook backs up straight to the customer's own Google Drive; this server only holds the Google OAuth client and the customer's refresh token (AES-256-GCM encrypted) and hands out short-lived access tokens. No backup data passes through the server, and the client secret is never in a workbook. Contract: `docs/gdrive-backup-api.md`.
+  - `POST /api/v1/backup/gdrive/init`, `/token`, `/disconnect`: device-signed with the existing v1 challenge (`PSEM-DEVICE-V1|gdrive_init|…`, `gdrive_token`, `gdrive_disconnect`). `init` and `token` need a usable license; `disconnect` works on any activated device.
+  - `GET /portal/gdrive/connect` (to Google's consent screen: `drive.file` scope only, offline access, PKCE S256) and `GET /portal/gdrive/callback` (stores the link, bilingual English/Bengali result page). One-time 10-minute links, bound to the browser that started them.
+  - Config: `google_client_id`, `google_client_secret`, `google_redirect_uri`, `gdrive_token_encryption_key` (all optional; off until the client id is set).
+  - Events `gdrive.*`; cron deletes old connect attempts.
+- `tests/gdrive_broker_check.php`: dev-only end-to-end check (SQLite, fake Google, real router), including v1 activate/verify.
+
+### Database
+- Migration `2026_12_14_011_gdrive_backup` (Admin → Database Updates): new tables `device_gdrive_links` and `gdrive_connect_states`. Additive only; nothing existing changes.
+
+### Unchanged
+- Every existing `/api/v1/*`, `/api/v2/*`, store and portal route, field and error.
+
 ## [2.0.8] — 2026-12-02
 
 ### Added

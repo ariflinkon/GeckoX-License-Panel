@@ -25,6 +25,7 @@ require GECKOX_APP_ROOT . '/app/Catalog.php';
 require GECKOX_APP_ROOT . '/app/Store.php';
 require GECKOX_APP_ROOT . '/app/TwoFactor.php';
 require GECKOX_APP_ROOT . '/app/AdminTools.php';
+require GECKOX_APP_ROOT . '/app/GDriveBroker.php';
 
 GeckoX\Config::load(getenv('GECKOX_CONFIG') ?: GECKOX_APP_ROOT . '/config/config.php');
 date_default_timezone_set('UTC');

@@ -5,7 +5,7 @@
  *   (the panel lives in the license/ folder of geckox.net; license.geckox.net points there)
  * - sends queued geckox.net webhooks (retries with back-off)
  * - marks ended trials as expired
- * - deletes used/expired nonces and old rate-limit buckets
+ * - deletes used/expired nonces and old rate-limit buckets (and expired Google Drive connect attempts)
  * - once a day: encrypted database backup (AES-256-CBC via OpenSSL) kept for 14 days in storage/backups
  */
 declare(strict_types=1);
@@ -36,6 +36,7 @@ Db::q('DELETE FROM rate_limits WHERE window_start < ?', [$now - 86400]);
 Db::q('DELETE FROM api_log WHERE at < ?', [$now - 400 * 86400]);
 $purged = GeckoX\Shop::purgeOldKeys();
 GeckoX\Store::housekeeping();
+GeckoX\GDriveBroker::housekeeping();
 [$hooksSent, $hooksFailed] = GeckoX\Store::deliver(200);
 echo 'Webhooks sent: ' . $hooksSent . ', failed attempts: ' . $hooksFailed . PHP_EOL;
 echo 'Trials expired: ' . count($expired) . PHP_EOL . 'Period licenses ended: ' . count($ended) . PHP_EOL . 'Shop keys purged (older than 30 days): ' . $purged . PHP_EOL;
