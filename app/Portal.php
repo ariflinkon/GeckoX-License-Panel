@@ -31,6 +31,8 @@ final class Portal
         match ($method . ' ' . rtrim($path, '/')) {
             'GET /portal/offline-activation' => self::form(),
             'POST /portal/offline-activation' => self::submit(),
+            'GET /portal/gdrive/connect' => GDriveBroker::connect(),
+            'GET /portal/gdrive/callback' => GDriveBroker::callback(),
             default => self::notFound(),
         };
     }

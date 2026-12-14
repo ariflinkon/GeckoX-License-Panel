@@ -373,6 +373,31 @@ final class LicenseService
         return ['nonce' => $nonce, 'expires_at' => $exp, 'server_time' => Util::now()];
     }
 
+    /**
+     * Device-signed call to an add-on service (Google Drive backup broker). Same checks as verify: the device
+     * holds the active slot for this product and signed PSEM-DEVICE-V1|<action>|<nonce>|<device_id> over a
+     * fresh nonce. With $requireUsable the license must also be usable (not expired, suspended or revoked).
+     *
+     * @return array{0: array, 1: array, 2: array} product, device row, license row
+     */
+    public static function authenticateDevice(array $in, string $action, bool $requireUsable): array
+    {
+        $product = self::product((string) ($in['product'] ?? ''));
+        $deviceId = (string) ($in['device_id'] ?? '');
+        self::assertDeviceId($deviceId);
+        $dev = Db::one('SELECT * FROM devices WHERE product_id = ? AND active_slot = ?', [(int) $product['id'], $deviceId]);
+        if (!$dev) {
+            throw new ApiError('DEVICE_NOT_ACTIVE', 'This computer is not activated. Enter your license key to activate it.', 403);
+        }
+        self::checkSignature((string) Crypto::b64uDecode((string) $dev['public_key']), $action, $in, $deviceId, (string) $product['code']);
+        $lic = Db::one('SELECT * FROM licenses WHERE id = ?', [(int) $dev['license_id']]);
+        if ($requireUsable) {
+            self::assertUsable($lic, $product);
+        }
+
+        return [$product, $dev, $lic];
+    }
+
     public static function activate(array $in): array
     {
         $product = self::product((string) ($in['product'] ?? ''));

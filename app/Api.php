@@ -19,6 +19,10 @@ final class Api
         'POST /api/v1/device/reset-request' => ['reset_request', 'reset'],
         'POST /api/v1/device/replace' => ['replace', 'activate'],
         'GET /api/v1/health' => ['health', 'health'],
+        // Google Drive backup broker (2.1.0, additive): docs/gdrive-backup-api.md
+        'POST /api/v1/backup/gdrive/init' => ['gdrive_init', 'gdrive'],
+        'POST /api/v1/backup/gdrive/token' => ['gdrive_token', 'gdrive'],
+        'POST /api/v1/backup/gdrive/disconnect' => ['gdrive_disconnect', 'gdrive'],
     ];
 
     public static function handle(string $method, string $path): void
@@ -53,8 +57,14 @@ final class Api
                 'deactivate' => LicenseService::deactivate($in),
                 'reset_request' => LicenseService::resetRequest($in),
                 'replace' => LicenseService::replace($in),
+                'gdrive_init' => GDriveBroker::init($in),
+                'gdrive_token' => GDriveBroker::token($in),
+                'gdrive_disconnect' => GDriveBroker::disconnect($in),
             };
             $licenseId = isset($out['license']['license_id']) ? (int) Db::val('SELECT id FROM licenses WHERE public_id = ?', [$out['license']['license_id']]) : null;
+            if (str_starts_with($name, 'gdrive_') && isset($out['license_id'])) {
+                $licenseId = (int) Db::val('SELECT id FROM licenses WHERE public_id = ?', [$out['license_id']]) ?: null;
+            }
             self::log($endpoint, 'ok', $licenseId, $in);
             http_response_code(200);
             echo json_encode(['ok' => true, 'request_id' => Util::requestId()] + $out, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
@@ -111,7 +121,7 @@ final class Api
     private static function allowed(string $class): bool
     {
         $limits = ['challenge' => 120, 'activate' => (int) Util::setting('rl_activate_per_hour', '20'), 'verify' => 240,
-            'deactivate' => 30, 'reset' => 10, 'health' => 600];
+            'deactivate' => 30, 'reset' => 10, 'health' => 600, 'gdrive' => 60];
         return Util::rateLimit('api:' . $class . ':' . Util::ip(), $limits[$class] ?? 60, 3600);
     }
 
