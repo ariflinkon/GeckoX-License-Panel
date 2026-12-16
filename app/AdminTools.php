@@ -1,7 +1,7 @@
 <?php
 /**
- * Admin screens added in 2.0: global search and the geckox.net store connection
- * (API keys, webhook URL and secret, delivery log). Same auth, CSRF, permissions and
+ * Admin screens added in 2.0: global search, the geckox.net store connection (API keys, webhook URL and secret,
+ * expiry reminders, delivery log) and, in 2.2, the customer name check. Same auth, CSRF, permissions and
  * error handling as the other admin screens (called from Admin::handle).
  */
 declare(strict_types=1);
@@ -22,6 +22,8 @@ final class AdminTools
             'POST /admin/integrations/sso' => fn () => self::ssoSave(),
             'GET /admin/sso' => fn () => self::sso(),
             'GET /admin/to-website' => fn () => self::toWebsite(),
+            'GET /admin/customers/names' => fn () => self::names(),
+            'POST /admin/customers/names' => fn () => self::namesSave(),
             default => null,
         };
         if ($route === null) {
@@ -103,7 +105,7 @@ final class AdminTools
                     [$path, $qq] = $lic($o['license_id'], $o['product_id'], $o['kind']);
                     $l = V::link($path, $qq, $o['public_id']);
                 }
-                return ['#' . V::e($o['order_number']), V::e($o['source'] === Store::SOURCE ? 'GeckoX' : 'WooCommerce'), V::e($o['item_name'] ?: $o['action']), V::badge($o['status']), $l];
+                return ['#' . V::e($o['order_number']), V::e($o['source'] === Store::SOURCE ? 'geckox.net' : 'Older shop'), V::e($o['item_name'] ?: $o['action']), V::badge($o['status']), $l];
             }, $orders)), 'Orders', '', 'cart');
         }
         if ($prods) {
@@ -126,7 +128,7 @@ final class AdminTools
     {
         $u = Auth::require('settings.edit');
         if (!Store::ready()) {
-            echo V::page('geckox.net Store', V::card('<div class="gx-note">Apply the 2.0 database update first: ' . V::link('/admin/database', [], 'Settings → Database updates') . '.</div>'), $u);
+            echo V::page('geckox.net Store API', V::card('<div class="gx-note">Apply the 2.0 database update first: ' . V::link('/admin/database', [], 'System → Database updates') . '.</div>'), $u);
             return;
         }
         $base = rtrim((string) Config::get('app_url'), '/') . Http::url(Store::PREFIX);
@@ -143,16 +145,33 @@ final class AdminTools
             $created = '<div class="mb-5 space-y-3 rounded-2xl border border-gx-accent/40 bg-gx-mint/50 p-4"><p class="text-sm font-semibold text-gx-forest">New API key. Copy the secret now: it is shown only once.</p>' .
                 '<div class="grid gap-3 md:grid-cols-2"><div><div class="gx-label">Key id (X-GX-Key)</div>' . V::copyBox($newKey[0], 'sm') . '</div><div><div class="gx-label">Secret</div>' . V::copyBox($newKey[1], 'sm') . '</div></div></div>';
         }
-        $rows = array_map(fn ($c) => ['<div class="font-medium">' . V::e($c['name']) . '</div><code class="text-xs text-gx-muted">' . V::e($c['key_id']) . '</code>',
-            V::badge($c['status'] === 'active' ? 'active' : 'revoked'), V::e($c['allowed_ips'] ?: 'any'), V::e(Util::dt((int) $c['created_at'])),
-            V::e((int) $c['last_used_at'] ? Util::dt((int) $c['last_used_at']) . ' · ' . $c['last_ip'] : 'never'),
-            $c['status'] === 'active' ? V::form('/admin/integrations/keys', '<input type="hidden" name="do" value="revoke"><input type="hidden" name="id" value="' . (int) $c['id'] . '">' .
-                '<button class="gx-btn gx-btn-sm gx-btn-danger-outline">Revoke</button>', '') : ''], Db::all('SELECT * FROM api_clients ORDER BY id DESC'));
+        $modals = '';
+        $rows = array_map(function ($c) use (&$modals) {
+            $id = (int) $c['id'];
+            $btns = $c['status'] === 'active' ? V::form('/admin/integrations/keys', '<input type="hidden" name="do" value="revoke"><input type="hidden" name="id" value="' . $id . '">' .
+                '<button class="gx-btn gx-btn-sm gx-btn-danger-outline">Revoke</button>', '') : '';
+            if ($c['status'] !== 'active' || (int) $c['last_used_at'] === 0) {        // revoked, or never used: may be deleted for good
+                [$link, $modal] = V::confirmModal('key-' . $id, 'Delete', 'Delete API key "' . $c['name'] . '"?',
+                    'The key <code class="gx-code">' . V::e($c['key_id']) . '</code> is removed for good and cannot be restored. ' .
+                    ($c['status'] === 'active' ? 'It was never used, so nothing that is connected stops working.' : 'It is already revoked, so nothing that is connected stops working.') .
+                    ' The deletion is written to the security log.',
+                    V::form('/admin/integrations/keys', '<input type="hidden" name="do" value="delete"><input type="hidden" name="id" value="' . $id . '">' .
+                        '<div class="flex justify-end gap-2">' . V::modalCancel() . V::button('Delete key', 'danger') . '</div>', ''));
+                $btns .= $link;
+                $modals .= $modal;
+            }
+
+            return ['<div class="font-medium">' . V::e($c['name']) . '</div><code class="text-xs text-gx-muted">' . V::e($c['key_id']) . '</code>',
+                V::badge($c['status'] === 'active' ? 'active' : 'revoked'), V::e($c['allowed_ips'] ?: 'any'), V::e(Util::dt((int) $c['created_at'])),
+                V::e((int) $c['last_used_at'] ? Util::dt((int) $c['last_used_at']) . ' · ' . $c['last_ip'] : 'never'),
+                '<div class="flex justify-end gap-1.5">' . $btns . '</div>'];
+        }, Db::all('SELECT * FROM api_clients ORDER BY id DESC'));
         $keys = V::card($created . V::table(['Key', 'Status', 'Allowed IPs', 'Created', 'Last used', ''], $rows, 'No API keys yet. Create one for the geckox.net website.') .
             '<div class="mt-5 border-t border-gx-line pt-5">' . V::form('/admin/integrations/keys', '<input type="hidden" name="do" value="create"><div class="grid gap-4 md:grid-cols-[1fr_1fr_auto] md:items-end">' .
                 V::input('name', 'Name', 'geckox.net production', 'text', ['required' => true, 'maxlength' => '80']) .
                 V::input('allowed_ips', 'Allowed server IPs (optional)', '', 'text', ['placeholder' => 'e.g. 203.0.113.10'], 'Comma separated. Leave empty to allow any IP.') .
-                '<div class="md:pt-[30px]">' . V::button('Create API key') . '</div></div>', ''), 'API keys', '', 'key');
+                '<div class="md:pt-[30px]">' . V::button('Create API key') . '</div></div>', '') . $modals .
+            '<p class="mt-3 text-xs text-gx-muted">Delete removes a revoked or never-used key for good. A key in use must be revoked first.</p>', 'API keys', '', 'key');
 
         $url = Util::setting('store_webhook_url', '');
         $hint = Util::setting('store_webhook_secret_hint', '');
@@ -160,6 +179,12 @@ final class AdminTools
         $hook = V::card($secretBox . V::form('/admin/integrations/webhook', '<input type="hidden" name="do" value="save"><div class="grid gap-4 md:grid-cols-[1fr_220px] md:items-end">' .
             V::input('url', 'Webhook URL on geckox.net', $url, 'url', ['placeholder' => 'https://geckox.net/api/license/webhook', 'maxlength' => '255'], 'HTTPS only. Leave empty to stop sending events.') .
             V::input('self_release', 'Device releases per 30 days', Util::setting('store_self_release_per_30d', '2'), 'number', ['min' => '0', 'max' => '20'], 'How often a customer may free a device slot from the portal.') . '</div>' .
+            '<div class="grid gap-4 md:grid-cols-2">' .
+            V::input('reminder_days', 'Expiry reminders: days before the end', trim(Util::setting('expiry_reminder_days', Store::REMINDER_DAYS)), 'text', ['maxlength' => '40', 'placeholder' => Store::REMINDER_DAYS],
+                'Fixed-period licenses and subscriptions. Comma separated, 1–60; empty = none. Each is sent once as “license.expiring”.') .
+            V::input('trial_reminder_days', 'Trial reminders: days before the end', trim(Util::setting('trial_reminder_days', Store::TRIAL_REMINDER_DAYS)), 'text', ['maxlength' => '40', 'placeholder' => Store::TRIAL_REMINDER_DAYS],
+                'Only for trials longer than that. geckox.net sends the e-mail / SMS / WhatsApp with a one-click renewal or upgrade link.') . '</div>' .
+            (Store::remindersReady() ? '' : '<p class="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">Reminders start after the 2.2 database update (' . V::link('/admin/database', [], 'System → Database updates') . ').</p>') .
             '<div class="flex flex-wrap items-center gap-2">' . V::button('Save') . '</div>', 'space-y-4') .
             '<div class="mt-5 flex flex-wrap items-center gap-2 border-t border-gx-line pt-5 text-sm"><span class="text-gx-muted">Signing secret: ' . ($hint !== '' ? 'ends with <code class="gx-code">' . V::e($hint) . '</code>' : 'not created') . '</span>' .
             V::form('/admin/integrations/webhook', '<input type="hidden" name="do" value="secret">' . V::button($hint !== '' ? 'New secret' : 'Create secret', 'secondary gx-btn-sm'), 'ml-auto') .
@@ -174,7 +199,7 @@ final class AdminTools
         $custs = (int) Db::val("SELECT COUNT(*) FROM customers WHERE external_ref LIKE 'geckox:%'");
         $stats = '<div class="mb-6 grid gap-4 sm:grid-cols-3">' . V::kpi('Store customers', $custs, 'green', 'users') . V::kpi('Order lines delivered', $orders, 'sky', 'cart') .
             V::kpi('Webhooks waiting', (int) Db::val("SELECT COUNT(*) FROM webhook_outbox WHERE status = 'queued'"), 'amber', 'bolt') . '</div>' .
-            '<p class="-mt-3 mb-6 text-sm">' . V::link('/admin/website-orders', [], 'See the GeckoX orders →') . '</p>';
+            '<p class="-mt-3 mb-6 text-sm">' . V::link('/admin/orders', [], 'See the orders →') . '</p>';
 
         $ssoOn = Util::setting('store_sso_enabled', '0') === '1';
         $sso = V::card('<p class="text-sm leading-relaxed text-gx-muted">Lets staff open this panel from the geckox.net admin with one click. The website sends a signed link ' .
@@ -189,7 +214,7 @@ final class AdminTools
                 (Util::setting('store_sso_out_enabled', '0') === '1' && Store::websiteUrl() === null ? '<p class="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">The button is on, but it needs the geckox.net address above to work.</p>' : '') .
                 '<div class="mt-4">' . V::button('Save', 'secondary gx-btn-sm') . '</div>', ''), 'Website sign-in', '', 'lock');
 
-        echo V::page('geckox.net Store', $stats . $intro . $keys . $hook . $sso . $outbox, $u, 'Connect the geckox.net website so purchases issue licenses automatically.');
+        echo V::page('geckox.net Store API', $stats . $intro . $keys . $hook . $sso . $outbox, $u, 'Connect the geckox.net website so purchases issue licenses automatically.');
     }
 
     private static function keys(): void
@@ -202,6 +227,10 @@ final class AdminTools
         if (Http::post('do') === 'revoke') {
             Store::revokeClient(Http::int('id'), (int) $u['id']);
             Http::flash('API key revoked. Requests signed with it are refused from now on.');
+        }
+        if (Http::post('do') === 'delete') {
+            $c = Store::deleteClient(Http::int('id'), (int) $u['id']);
+            Http::flash('API key "' . $c['name'] . '" deleted.');
         }
         Http::redirect('/admin/integrations');
     }
@@ -217,6 +246,15 @@ final class AdminTools
                 }
                 Util::saveSetting('store_webhook_url', $url);
                 Util::saveSetting('store_self_release_per_30d', (string) max(0, min(20, Http::int('self_release'))));
+                foreach (['reminder_days' => 'expiry_reminder_days', 'trial_reminder_days' => 'trial_reminder_days'] as $field => $setting) {
+                    $raw = trim(Http::post($field));
+                    if ($raw !== '' && !preg_match('/^\s*\d{1,2}(\s*,\s*\d{1,2})*\s*$/', $raw)) {
+                        throw new ApiError('VALIDATION', 'Reminder days: whole numbers separated by commas, e.g. 14,7,3,1.');
+                    }
+                    $days = $raw === '' ? [] : array_values(array_unique(array_filter(array_map('intval', explode(',', $raw)), fn ($d) => $d >= 1 && $d <= 60)));
+                    rsort($days);
+                    Util::saveSetting($setting, implode(',', $days));                          // saved empty = no reminders (unset = the default)
+                }
                 Util::security('info', 'store.webhook_saved', ['url' => $url], (int) $u['id']);
                 Http::flash('Saved.' . ($url !== '' && Store::webhookSecret() === null ? ' Now create the signing secret.' : ''));
                 break;
@@ -238,6 +276,74 @@ final class AdminTools
                 break;
         }
         Http::redirect('/admin/integrations');
+    }
+
+    // ================================================================== customer name check (2.2)
+
+    /** Customers whose personal name is probably not a personal name: same as the business, an e-mail, or a placeholder. */
+    private const NAME_SUSPECT = "(LOWER(TRIM(c.name)) = LOWER(TRIM(c.pharmacy_name)) OR c.name LIKE '%@%' OR c.name LIKE 'geckox.net customer %')";
+
+    /**
+     * GET /admin/customers/names: lists customers whose "name" looks like the business name (or an e-mail / placeholder),
+     * so the Licenses list shows the person. Fix one here, or ask geckox.net to send the profiles again (it then re-sends
+     * name = person, business = company with PUT /customers/{external_id}).
+     */
+    private static function names(): void
+    {
+        $u = Auth::require('customers.edit');
+        $page = max(1, (int) Http::get('page', '1'));
+        $per = 50;
+        $where = self::NAME_SUSPECT;
+        $total = (int) Db::val("SELECT COUNT(*) FROM customers c WHERE $where");
+        $store = Store::ready() ? (int) Db::val("SELECT COUNT(*) FROM customers c WHERE $where AND c.external_ref LIKE 'geckox:%'") : 0;
+        $list = Db::all("SELECT c.* FROM customers c WHERE $where ORDER BY c.id DESC LIMIT $per OFFSET " . (($page - 1) * $per));
+        $rows = array_map(fn ($c) => [
+            V::link('/admin/customers/view', ['id' => $c['id']], '#' . $c['id']) . (!empty($c['external_ref']) ? ' <span class="gx-chip">geckox.net</span>' : ''),
+            '<div class="text-sm">' . V::e($c['email'] ?: $c['mobile']) . '</div>',
+            V::form('/admin/customers/names', '<input type="hidden" name="do" value="fix"><input type="hidden" name="id" value="' . (int) $c['id'] . '">' .
+                '<input class="gx-input !py-1.5 text-sm" name="name" value="' . V::e($c['name']) . '" maxlength="160" required aria-label="Personal name of customer #' . (int) $c['id'] . '">' .
+                '<input class="gx-input !py-1.5 text-sm" name="business" value="' . V::e($c['pharmacy_name']) . '" maxlength="190" required aria-label="Business name of customer #' . (int) $c['id'] . '">' .
+                V::button('Save', 'secondary gx-btn-sm'), 'grid gap-2 md:grid-cols-[1fr_1fr_auto] md:items-center'),
+        ], $list);
+        $sync = '';
+        if ($store > 0) {
+            $sync = Util::setting('store_webhook_url', '') === ''
+                ? '<p class="text-sm text-gx-muted">Set the webhook URL in ' . V::link('/admin/integrations', [], 'geckox.net Store API') . ' to ask the website for these profiles again.</p>'
+                : V::form('/admin/customers/names', '<input type="hidden" name="do" value="sync">' . V::button('Ask geckox.net to resend ' . $store . ' profile' . ($store === 1 ? '' : 's'), 'primary gx-btn-sm'), '');
+        }
+        $intro = V::card('<div class="space-y-2 text-sm leading-relaxed text-gx-muted"><p>The Licenses list shows the <b class="text-gx-ink">personal name</b> with the business under it. ' .
+            'These customers have a name that is the same as the business name, an e-mail address or a placeholder, usually because the business name was sent as the name.</p>' .
+            '<p>Type the person\'s name and the business name and press Save, or, for geckox.net customers, ask the website to send the profiles again: it re-sends each one with ' .
+            'the name and business in the right fields and they are corrected here automatically. A sole trader whose business really is their own name can be left as it is.</p></div>' .
+            ($sync !== '' ? '<div class="mt-4 flex flex-wrap items-center gap-3">' . $sync . '</div>' : ''), 'Customer names to check', '', 'users');
+        echo V::page('Check customer names', $intro . V::card(V::table(['Customer', 'Contact', 'Personal name · Business name'], $rows, 'Nothing to check: every customer has a separate personal name.') .
+            V::pager($page, $total, $per, [], '/admin/customers/names'), $total . ' to check'), $u);
+    }
+
+    private static function namesSave(): void
+    {
+        $u = Auth::require('customers.edit');
+        if (Http::post('do') === 'sync') {
+            $ids = array_map('intval', array_column(Db::all('SELECT c.id FROM customers c WHERE ' . self::NAME_SUSPECT . " AND c.external_ref LIKE 'geckox:%'"), 'id'));
+            $n = Store::requestCustomerSync($ids, (int) $u['id']);
+            Http::flash($n ? 'Asked geckox.net to send ' . $n . ' profile(s) again. Names are corrected here as the website answers.' : 'Nothing was sent: no geckox.net customers to check, or the webhook URL is not set.', $n ? 'ok' : 'error');
+            Http::redirect('/admin/customers/names');
+        }
+        $id = Http::int('id');
+        $c = Db::one('SELECT * FROM customers WHERE id = ?', [$id]) ?? throw new ApiError('NOT_FOUND', 'Customer not found', 404);
+        $name = mb_substr(trim(Http::post('name')), 0, 160);
+        $biz = mb_substr(trim(Http::post('business')), 0, 190);
+        if ($name === '' || $biz === '') {
+            throw new ApiError('VALIDATION', 'Both the personal name and the business name are needed.');
+        }
+        $set = array_filter(['name' => $name !== $c['name'] ? $name : null, 'pharmacy_name' => $biz !== $c['pharmacy_name'] ? $biz : null], fn ($v) => $v !== null);
+        if ($set) {
+            Db::update('customers', $set + ['updated_at' => Util::now()], 'id = ?', [$id]);
+            Util::event('admin', (string) $u['id'], null, $id, 'customer.updated', ['fields' => implode(',', array_keys($set)), 'via' => 'name check',
+                'previous' => array_intersect_key($c, $set)]);
+        }
+        Http::flash($set ? 'Customer #' . $id . ' saved.' : 'Nothing changed for customer #' . $id . '.');
+        Http::redirect('/admin/customers/names', Http::int('page') > 1 ? ['page' => (string) Http::int('page')] : []);
     }
 
     // ================================================================== website sign-in (SSO)
@@ -278,8 +384,8 @@ final class AdminTools
         }
         $url = Store::websiteSignInOn() ? Store::websiteSignInUrl((string) $u['email'], $to) : null;
         if ($url === null) {
-            $why = !Store::websiteButtonOn() ? 'turn on the button in Settings → geckox.net Store → Website sign-in.'
-                : (Store::websiteUrl() === null ? 'type the geckox.net address in Settings → geckox.net Store → Website sign-in.' : 'create an API key in Settings → geckox.net Store.');
+            $why = !Store::websiteButtonOn() ? 'turn on the button in System → geckox.net Store API → Website sign-in.'
+                : (Store::websiteUrl() === null ? 'type the geckox.net address in System → geckox.net Store API → Website sign-in.' : 'create an API key in System → geckox.net Store API.');
             Http::flash('Sign-in to geckox.net is not ready yet: ' . $why, 'error');
             Http::redirect(Auth::can($u, 'settings.edit') ? '/admin/integrations' : '/admin');
         }
@@ -303,7 +409,7 @@ final class AdminTools
             exit;
         };
         if (!Store::ready() || Util::setting('store_sso_enabled', '0') !== '1') {
-            $fail('Sign-in from the geckox.net admin is switched off on this panel (Settings → geckox.net Store → Website sign-in).', 'store.sso_off', 'info');
+            $fail('Sign-in from the geckox.net admin is switched off on this panel (System → geckox.net Store API → Website sign-in).', 'store.sso_off', 'info');
         }
         if (!Util::rateLimit('sso:ip:' . Util::ip(), 30, 3600)) {
             $fail('Too many sign-in links from this network. Try again later.', 'store.sso_rate_limited');

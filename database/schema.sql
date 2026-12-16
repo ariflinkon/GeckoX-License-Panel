@@ -78,7 +78,7 @@ CREATE TABLE IF NOT EXISTS licenses (
   trial_minutes INT NOT NULL DEFAULT 0,
   trial_started_at BIGINT NOT NULL DEFAULT 0,
   trial_expires_at BIGINT NOT NULL DEFAULT 0,
-  term_months INT NOT NULL DEFAULT 0,           -- term licenses: 1, 3, 6, 12, 24 months (period starts at first activation)
+  term_months INT NOT NULL DEFAULT 0,           -- term licenses: 1-120 months (1, 3, 6, 12, 24 offered in forms) (period starts at first activation)
   expires_at BIGINT NOT NULL DEFAULT 0,          -- term licenses: end of the paid period (0 = not started yet)
   batch VARCHAR(60) NULL,                        -- bulk-created trials: batch label
   trial_eligibility_key CHAR(64) NULL,           -- one trial per verified customer per product (NULL for overrides / lifetime)
@@ -191,9 +191,9 @@ CREATE TABLE IF NOT EXISTS idempotency (
   created_at BIGINT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS shop_orders (           -- WooCommerce (and other shop) order lines -> licenses; makes order delivery idempotent
+CREATE TABLE IF NOT EXISTS shop_orders (           -- store order lines -> licenses (Admin → Orders); makes order delivery idempotent
   id INTEGER PRIMARY KEY AUTO_INCREMENT,
-  source VARCHAR(20) NOT NULL,                   -- woocommerce
+  source VARCHAR(20) NOT NULL,                   -- geckox (geckox.net website); older rows may say woocommerce
   order_ref VARCHAR(40) NOT NULL,                -- shop order ID
   order_number VARCHAR(40) NULL,                 -- order number shown to the customer
   line_ref VARCHAR(60) NOT NULL,                 -- order line ID (#n when quantity > 1)

@@ -2,6 +2,33 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.2.0] — 2026-12-17
+
+### Added
+- **Any license length.** Fixed-period licenses can be 1 to 120 months (3, 6, **8**, 12, 18, 24…), not only 1/3/6/12/24, when issued, renewed or converted from a trial: from geckox.net (`term:N`, `renew` with any `months`) and in the admin forms (“Other number of months…”). The store catalog says so (`term_months: {min: 1, max: 120}`).
+- **Same package bought again = more time on the same license.** Order lines with `"extend_existing": true` (or `license: "renew:N"`) add the months to the customer's newest running or ended fixed-period license of that product (from today if it already ended), or a period to their running subscription (switching plan if needed). Lifetime bought on top of a fixed period makes it lifetime. Same key, status `renewed`.
+- **Trial → paid upgrade from the customer portal.** A normal new-license line with `"convert_trial": "LIC-…"` upgrades the customer's trial: it becomes `converted`, its devices move to the new paid license and it counts in the conversion report. A trial that isn't theirs, is for another product, or was already converted is ignored and the line issues normally. Strict form: `{"convert": "LIC-…"}`.
+- **`GET /api/store/v1/orders/{order_id}`**: what was delivered for an order (status, license, key for 30 days), so geckox.net can find a paid order without a key and resend it.
+- **Expiry reminders to geckox.net** (cron): webhook `license.expiring` 14, 7, 3 and 1 days before a fixed-period license or subscription period ends (3 and 1 days for trials longer than that), once each, with a ready `renew.order_item` for a one-click renewal or trial upgrade link; `license.expired` when a subscription's paid period ends. Days are editable in System → geckox.net Store API.
+- **Reports** is now a hub with four tabs, each with period and product filters, headline figures and **CSV export**: Trials (issued, started, running, ended, upgraded, by product and length), Licenses (lifetime vs fixed period sold, renewals, running / ended / stopped now, by product), Subscriptions (running, grace, ended, new, renewals, refunds, by plan, ending soon) and Trial conversions (time to convert, by product).
+- **Delete API keys**: a revoked or never-used geckox.net key can be deleted for good (with a confirmation; logged as `store.key_deleted`). A key in use must be revoked first.
+- **Customers → Check names**: lists customers whose name is the business name (or an e-mail / placeholder); fix the person and business there, or **Ask geckox.net to resend** the profiles (webhook `customer.sync_requested`).
+
+### Changed
+- Customer names from geckox.net: `name` is the person and `business` the company. An order now also corrects a stored name that was only a stand-in (the e-mail, the business name, "geckox.net customer N") and a business that was only a copy of the name; `customer.overwrite: true` on an order updates the profile like `PUT /customers`.
+- **Orders**: “GeckoX orders” is now simply **Orders** (`/admin/orders`; the old addresses redirect). Older WooCommerce order lines, if any, stay listed as history with an “older shop” tag.
+- **Sidebar**: Dashboard · Catalog (Products, Plans) · Sales & Licensing (Orders, Licenses, Subscriptions, Trials, Reports) · Devices (Devices, Activations, Reset requests, Verification logs) · People (Customers, Admin users) · System (Settings, geckox.net Store API, Security logs, Database updates).
+
+### Removed
+- **WooCommerce**: the `POST /api/v1/integrations/woocommerce` endpoint, `app/Shop.php`, the WooCommerce orders page, the shop secret card in System Settings and the `woocommerce` payment source. The `shop_orders` table stays (geckox.net orders use it).
+
+### Database
+- Migration `2026_12_17_012_expiry_reminders` (Admin → System → Database updates): new table `expiry_reminders`; deletes the four `woo_*` settings (the old shop secret). Nothing else changes.
+
+### Deploying
+- Upload the new code as usual, then apply the database update. `app/Shop.php` can be deleted on the server (nothing loads it any more). `config/config.php` and `storage/keys/` stay untouched.
+- Unchanged: every `/api/v1/*` device route, `/api/v2/*`, the Google Drive broker, and every existing Store API field and response.
+
 ## [2.1.0] — 2026-12-14
 
 ### Added

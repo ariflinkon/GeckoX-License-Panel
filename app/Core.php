@@ -582,7 +582,7 @@ final class Migrate
             self::addColumn('licenses', 'expires_at', 'BIGINT NOT NULL DEFAULT 0');
             self::addColumn('licenses', 'batch', 'VARCHAR(60) NULL');
         }
-        if ($v < 3) {          // 1.2: WooCommerce orders
+        if ($v < 3) {          // 1.2: shop order lines (shop_orders, used by the geckox.net store)
             Db::execScript(self::SHOP_ORDERS);
         }
         Util::saveSetting('schema_version', (string) self::VERSION);

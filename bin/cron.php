@@ -4,7 +4,8 @@
  *   /usr/bin/php /home/<user>/domains/geckox.net/public_html/license/bin/cron.php
  *   (the panel lives in the license/ folder of geckox.net; license.geckox.net points there)
  * - sends queued geckox.net webhooks (retries with back-off)
- * - marks ended trials as expired
+ * - marks ended trials and fixed-period licenses as expired
+ * - queues expiry reminders for geckox.net customers (license.expiring 14/7/3/1 days before, license.expired for subscriptions)
  * - deletes used/expired nonces and old rate-limit buckets (and expired Google Drive connect attempts)
  * - once a day: encrypted database backup (AES-256-CBC via OpenSSL) kept for 14 days in storage/backups
  */
@@ -34,12 +35,12 @@ foreach ($ended as $l) {
 Db::q('DELETE FROM nonces WHERE expires_at < ? OR used = 1', [$now - 3600]);
 Db::q('DELETE FROM rate_limits WHERE window_start < ?', [$now - 86400]);
 Db::q('DELETE FROM api_log WHERE at < ?', [$now - 400 * 86400]);
-$purged = GeckoX\Shop::purgeOldKeys();
-GeckoX\Store::housekeeping();
+GeckoX\Store::housekeeping();                                 // also forgets stored order keys after 30 days
 GeckoX\GDriveBroker::housekeeping();
+$reminders = GeckoX\Store::expiryReminders();
 [$hooksSent, $hooksFailed] = GeckoX\Store::deliver(200);
 echo 'Webhooks sent: ' . $hooksSent . ', failed attempts: ' . $hooksFailed . PHP_EOL;
-echo 'Trials expired: ' . count($expired) . PHP_EOL . 'Period licenses ended: ' . count($ended) . PHP_EOL . 'Shop keys purged (older than 30 days): ' . $purged . PHP_EOL;
+echo 'Trials expired: ' . count($expired) . PHP_EOL . 'Period licenses ended: ' . count($ended) . PHP_EOL . 'Expiry reminders queued: ' . $reminders . PHP_EOL;
 
 // ---- daily backup
 $dir = GECKOX_APP_ROOT . '/storage/backups';
