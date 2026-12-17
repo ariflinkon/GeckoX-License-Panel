@@ -15,7 +15,6 @@ require GECKOX_APP_ROOT . '/app/Auth.php';
 require GECKOX_APP_ROOT . '/app/View.php';
 require GECKOX_APP_ROOT . '/app/Admin.php';
 require GECKOX_APP_ROOT . '/app/Backup.php';
-require GECKOX_APP_ROOT . '/app/Shop.php';
 require GECKOX_APP_ROOT . '/app/Migrator.php';
 require GECKOX_APP_ROOT . '/app/Subscriptions.php';
 require GECKOX_APP_ROOT . '/app/LicenseV2.php';
@@ -25,6 +24,7 @@ require GECKOX_APP_ROOT . '/app/Catalog.php';
 require GECKOX_APP_ROOT . '/app/Store.php';
 require GECKOX_APP_ROOT . '/app/TwoFactor.php';
 require GECKOX_APP_ROOT . '/app/AdminTools.php';
+require GECKOX_APP_ROOT . '/app/Reports.php';
 require GECKOX_APP_ROOT . '/app/GDriveBroker.php';
 
 GeckoX\Config::load(getenv('GECKOX_CONFIG') ?: GECKOX_APP_ROOT . '/config/config.php');

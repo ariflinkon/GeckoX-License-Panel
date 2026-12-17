@@ -8,8 +8,18 @@ namespace GeckoX;
 
 final class LicenseService
 {
-    /** Fixed license periods offered next to Lifetime. */
+    /**
+     * Ready-made license periods offered next to Lifetime in forms and the store catalog. Any whole number of months
+     * from 1 to MAX_TERM_MONTHS is accepted too (a geckox.net plan of 8 months, 18 months…), for new licenses and renewals.
+     */
     public const TERM_MONTHS = [1, 3, 6, 12, 24];
+    public const MAX_TERM_MONTHS = 120;
+
+    /** True for a period this server accepts: any whole number of months from 1 to 120. */
+    public static function validTermMonths(int $months): bool
+    {
+        return $months >= 1 && $months <= self::MAX_TERM_MONTHS;
+    }
 
     public static function periodLabel(array $lic): string
     {
@@ -53,8 +63,8 @@ final class LicenseService
         ];
         if ($type === 'term') {
             $months = (int) ($opt['term_months'] ?? 0);
-            if (!in_array($months, self::TERM_MONTHS, true)) {
-                throw new ApiError('VALIDATION', 'Choose a license period of 1, 3, 6, 12 or 24 months (or a lifetime license).');
+            if (!self::validTermMonths($months)) {
+                throw new ApiError('VALIDATION', 'Choose a license period of 1 to ' . self::MAX_TERM_MONTHS . ' months (or a lifetime license).');
             }
             $row['term_months'] = $months;
         }
@@ -210,7 +220,7 @@ final class LicenseService
      * (licenses.converted_from_id is UNIQUE). Registered trial devices move to the new license.
      * Returns [lifetimeLicense, plaintextKeyOrNullIfAlreadyConverted].
      */
-    public static function convertTrial(int $trialId, int $adminId, string $purchaseRef, int $termMonths = 0): array
+    public static function convertTrial(int $trialId, int $adminId, string $purchaseRef, int $termMonths = 0, string $actor = 'admin'): array
     {
         $existing = Db::one('SELECT * FROM licenses WHERE converted_from_id = ?', [$trialId]);
         if ($existing) {
@@ -224,9 +234,9 @@ final class LicenseService
             throw new ApiError('VALIDATION', 'Enter the purchase reference (order / payment ID) for the lifetime license.');
         }
         try {
-            return Db::tx(function () use ($trial, $adminId, $purchaseRef, $termMonths) {
+            return Db::tx(function () use ($trial, $adminId, $purchaseRef, $termMonths, $actor) {
                 [$lic, $key] = self::create((int) $trial['customer_id'], (int) $trial['product_id'], $termMonths > 0 ? 'term' : 'lifetime',
-                    ['notes' => 'Converted from trial ' . $trial['public_id'] . '. Purchase: ' . $purchaseRef, 'term_months' => $termMonths], $adminId);
+                    ['notes' => 'Converted from trial ' . $trial['public_id'] . '. Purchase: ' . $purchaseRef, 'term_months' => $termMonths, 'actor' => $actor, 'order' => $purchaseRef], $adminId);
                 Db::update('licenses', ['converted_from_id' => (int) $trial['id'], 'updated_at' => Util::now()], 'id = ?', [(int) $lic['id']]);
                 Db::update('licenses', ['status' => 'converted', 'converted_to_id' => (int) $lic['id'], 'updated_at' => Util::now()], 'id = ?', [(int) $trial['id']]);
                 $moved = Db::update('devices', ['license_id' => (int) $lic['id']], 'license_id = ? AND status = ?', [(int) $trial['id'], 'active']);
@@ -238,8 +248,9 @@ final class LicenseService
                     Db::update('licenses', $start, 'id = ?', [(int) $lic['id']]);
                 }
                 Util::customerUpdatePurchase((int) $trial['customer_id'], $purchaseRef);
-                Util::event('admin', (string) $adminId, (int) $trial['id'], (int) $trial['customer_id'], 'trial.converted', [
-                    'lifetime_license' => $lic['public_id'], 'devices_moved' => $moved, 'purchase_ref' => $purchaseRef,
+                Util::event($actor, $actor === 'admin' ? (string) $adminId : $actor, (int) $trial['id'], (int) $trial['customer_id'], 'trial.converted', [
+                    'lifetime_license' => $lic['public_id'], 'paid_license' => $lic['public_id'], 'term_months' => $termMonths ?: null,
+                    'devices_moved' => $moved, 'purchase_ref' => $purchaseRef,
                 ]);
                 return [Db::one('SELECT * FROM licenses WHERE id = ?', [(int) $lic['id']]), $key];
             });
@@ -264,8 +275,8 @@ final class LicenseService
     /** Renew inside the caller's transaction (the shop integration claims the order line in the same transaction). */
     public static function renewLocked(int $licenseId, int $months, int $adminId, string $reason, string $actor = 'admin'): array
     {
-        if ($months !== 0 && !in_array($months, self::TERM_MONTHS, true)) {
-            throw new ApiError('VALIDATION', 'Choose 1, 3, 6, 12 or 24 months, or Lifetime.');
+        if ($months !== 0 && !self::validTermMonths($months)) {
+            throw new ApiError('VALIDATION', 'Choose 1 to ' . self::MAX_TERM_MONTHS . ' months, or Lifetime.');
         }
         $lic = Db::lockRow('licenses', $licenseId) ?? throw new ApiError('NOT_FOUND', 'License not found', 404);
         if ($lic['type'] !== 'term' || in_array($lic['status'], ['revoked', 'converted'], true)) {

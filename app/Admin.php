@@ -67,13 +67,13 @@ final class Admin
                 'GET /admin/reset-requests' => self::resetRequests(),
                 'POST /admin/reset-requests/handle' => self::resetHandle(),
                 'GET /admin/verification-logs' => self::verificationLogs(),
-                'GET /admin/conversions' => self::conversions(),
-                'GET /admin/shop' => self::shopOrders(),
-                'GET /admin/website-orders' => self::websiteOrders(),
+                'GET /admin/reports' => Reports::page(),
+                'GET /admin/conversions' => Http::redirect('/admin/reports', ['tab' => 'conversions']),   // old address of Reports
+                'GET /admin/orders' => self::orders(),
+                'GET /admin/website-orders', 'GET /admin/shop' => Http::redirect('/admin/orders', array_filter(['q' => Http::get('q'), 'show' => Http::get('show')])),   // old addresses
                 'POST /admin/orders/delete' => self::ordersDelete(),
                 'POST /admin/orders/restore' => self::ordersRestore(),
                 'POST /admin/orders/purge' => self::ordersPurge(),
-                'POST /admin/settings/woo' => self::wooSecret(),
                 'GET /admin/export' => self::export(),
                 'POST /admin/customers/delete' => self::customerDelete(),
                 'GET /admin/security' => self::securityLogs(),
@@ -276,7 +276,7 @@ final class Admin
         Auth::start();
         $u = Auth::user() ?? Http::redirect('/admin/login');
         if (!TwoFactor::ready()) {
-            throw new ApiError('VALIDATION', 'Apply the database update first (Settings → Database updates).');
+            throw new ApiError('VALIDATION', 'Apply the database update first (System → Database updates).');
         }
         switch (Http::post('do')) {
             case 'setup':
@@ -423,7 +423,7 @@ final class Admin
         }
         $calendar .= '</svg>';
         $pair = '<div class="mb-6 grid gap-5 lg:grid-cols-2">' .
-            '<a href="' . V::e(Http::url('/admin/conversions')) . '" class="gx-card !mb-0 flex items-center gap-5 transition hover:shadow-lift"><span class="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-gx-leafsoft text-gx-green">' .
+            '<a href="' . V::e(Http::url('/admin/reports', ['tab' => 'conversions'])) . '" class="gx-card !mb-0 flex items-center gap-5 transition hover:shadow-lift"><span class="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-gx-leafsoft text-gx-green">' .
             '<span class="grid h-9 w-9 place-items-center rounded-full bg-gx-green text-white">' . V::icon('tick', 'h-5 w-5') . '</span></span><div class="min-w-0 flex-1"><div class="text-sm font-semibold text-gx-ink">Trial → paid</div>' .
             '<div class="mt-0.5 text-[30px] font-bold leading-tight text-gx-ink">' . ($act ? V::e(round($rate, 1)) . '%' : '–') . '</div><div class="text-sm text-gx-muted">' . $conv . ' of ' . $act . ' activated trials</div>' .
             '<div class="mt-3 max-w-md">' . V::progress($rate, 'forest', 'h-2') . '</div></div></a>' .
@@ -594,7 +594,7 @@ final class Admin
             $canAssign ? V::link('/admin/customers/assign', ['customer_id' => $c['id']], 'Assign product') : ''], $list);
         $top = '<div class="mb-4 flex flex-wrap items-end justify-between gap-3"><form method="get" class="flex items-end gap-2">' . V::input('q', 'Search name, business, mobile, e-mail or purchase ref', $q) .
             V::button('Search', 'secondary') . '</form>' .
-            '<div class="flex gap-2">' . self::exportLink($u, 'customers') .
+            '<div class="flex gap-2">' . self::exportLink($u, 'customers') . (Auth::can($u, 'customers.edit') ? V::btnLink('/admin/customers/names', [], 'Check names', 'secondary', 'check') : '') .
             (Auth::can($u, 'customers.edit') ? V::btnLink('/admin/customers/edit', [], 'Add customer', 'primary', 'plus') : '') . '</div></div>';
         self::out('Customers', V::card($top . V::table(['Customer', 'Business', 'Mobile', 'E-mail', 'Licenses', 'Trials', 'Added', ''], $rows, 'No customers yet.') .
             V::pager($page, $total, self::PER, ['q' => $q], '/admin/customers')), $u);
@@ -793,11 +793,11 @@ final class Admin
                 '<p class="gx-hint">The trial clock starts at first activation and allows one ' . $noun . '. Confirm the customer\'s identity by phone or e-mail first.</p>';
         } else {
             $maxAllowed = Auth::can($u, 'licenses.policy') ? 10 : 3;
-            $f .= V::select('period', 'License period', self::periodOptions(), 'lifetime') .
+            $f .= V::select('period', 'License period', self::periodOptions(), 'lifetime') . self::customMonthsInput() .
                 V::input('max_devices', ucfirst($nouns) . ' allowed (1-' . $maxAllowed . ')', '3', 'number', ['min' => '1', 'max' => (string) $maxAllowed]) .
                 V::input('purchase_date', 'Purchase date', date('Y-m-d'), 'date') .
                 V::input('purchase_ref', 'Order / payment reference *', (string) ($c['purchase_ref'] ?? ''), 'text', ['required' => true]) . '</div>' .
-                '<p class="gx-hint">A fixed period (1–24 months) starts at first activation. When it ends ' . $ending . '; renew it from the license page.</p>';
+                '<p class="gx-hint">A fixed period (any 1–' . LicenseService::MAX_TERM_MONTHS . ' months) starts at first activation. When it ends ' . $ending . '; renew it from the license page.</p>';
         }
         $f .= V::textarea('notes', 'Admin notes') . V::button($mode === 'trial' ? 'Create trial key' : 'Create license key');
 
@@ -1395,8 +1395,33 @@ final class Admin
         foreach (LicenseService::TERM_MONTHS as $m) {
             $o[(string) $m] = LicenseService::monthsLabel($m);
         }
+        $o['custom'] = 'Other number of months…';
 
         return $o;
+    }
+
+    private static function customMonthsInput(): string
+    {
+        return V::input('custom_months', 'Months, for "Other" (1–' . LicenseService::MAX_TERM_MONTHS . ')', '', 'number', ['min' => '1', 'max' => (string) LicenseService::MAX_TERM_MONTHS, 'placeholder' => 'e.g. 8']);
+    }
+
+    /** Months picked in a period field: null for lifetime, a preset, or the number typed for "Other" (1–120). */
+    private static function postedMonths(string $field): ?int
+    {
+        $v = Http::post($field);
+        if ($v === '' || $v === 'lifetime') {
+            return null;
+        }
+        if ($v === 'custom') {
+            $m = (int) Http::post('custom_months');
+            if (!LicenseService::validTermMonths($m)) {
+                throw new ApiError('VALIDATION', 'Type the number of months (1 to ' . LicenseService::MAX_TERM_MONTHS . ') next to "Other number of months".');
+            }
+
+            return $m;
+        }
+
+        return (int) $v;
     }
 
     /** Device-based (Excel, Desktop, Android) license or trial from the assign form. Server products go through Subscriptions. */
@@ -1427,10 +1452,10 @@ final class Admin
                 throw new ApiError('VALIDATION', 'Purchase reference is required for a paid license.');
             }
             $opt['max_devices'] = $max;
-            $period = Http::post('period');
-            if ($period !== '' && $period !== 'lifetime') {
+            $months = self::postedMonths('period');
+            if ($months !== null) {
                 $type = 'term';
-                $opt['term_months'] = (int) $period;
+                $opt['term_months'] = $months;
             }
             $pd = self::dateParamPost('purchase_date');
             $opt['purchase_date'] = $pd ?: Util::now();
@@ -1536,12 +1561,12 @@ final class Admin
         if ($isTrial && Auth::can($u, 'trials.manage') && !in_array($l['status'], ['converted', 'revoked'], true)) {
             $grid[] = $act('extend', 'Extend trial', 'primary', V::select('add_minutes', 'Extend by', [1440 => '24 hours', 4320 => '72 hours', 10080 => '7 days'], '1440'));
             $grid[] = V::form('/admin/licenses/action', '<input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="action" value="convert">' .
-                V::select('period', 'Convert to', self::periodOptions(), 'lifetime') .
+                V::select('period', 'Convert to', self::periodOptions(), 'lifetime') . self::customMonthsInput() .
                 V::input('purchase_ref', 'Purchase reference (order / payment ID)', '', 'text', ['required' => true]) . V::button('Convert to paid license', 'success'),
                 'gx-panel space-y-3 !border-gx-accent/50 !bg-gx-mint');
         }
         if ($l['type'] === 'term' && Auth::can($u, 'licenses.status') && !in_array($l['status'], ['revoked', 'converted'], true)) {
-            $grid[] = $act('renew', 'Renew / extend', 'success', V::select('renew_months', 'Add', self::periodOptions(false) + ['0' => 'Make it Lifetime'], '12'));
+            $grid[] = $act('renew', 'Renew / extend', 'success', V::select('renew_months', 'Add', self::periodOptions(false) + ['0' => 'Make it Lifetime'], '12') . self::customMonthsInput());
         }
         if (!$isTrial && Auth::can($u, 'licenses.policy')) {
             $grid[] = $act('policy', 'Change ' . Catalog::policyName($product, $l) . ' (Super Admin)', 'secondary', '<div class="grid grid-cols-2 gap-2">' . V::input('max_devices', 'Device limit', (string) $l['max_devices'], 'number', ['min' => '1', 'max' => '10']) .
@@ -1558,13 +1583,10 @@ final class Admin
         if ($grid) {
             $actions = V::card('<div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">' . implode('', $grid) . '</div>', 'Actions');
         }
-        $shop = Db::all('SELECT * FROM shop_orders WHERE license_id = ? ORDER BY id', [(int) $l['id']]);
-        foreach ([Store::SOURCE => 'GeckoX orders', Shop::SOURCE => 'WooCommerce orders'] as $src => $label) {
-            $mine = array_filter($shop, fn($r) => $r['source'] === $src);
-            if ($mine) {
-                $actions .= V::card(V::table(['Time', 'Order', 'Item', 'Action', 'Status', 'Message'], array_map(fn($r) => [V::e(Util::dt($r['created_at'])), V::e('#' . $r['order_number']),
-                    V::e($r['item_name']), V::e(self::shopAction((string) $r['action'])), V::badge($r['status']), V::e($r['message'])], array_values($mine))), $label);
-            }
+        $shop = Db::all("SELECT * FROM shop_orders WHERE license_id = ? AND status <> 'purged' ORDER BY id", [(int) $l['id']]);
+        if ($shop) {
+            $actions .= V::card(V::table(['Time', 'Order', 'Item', 'Action', 'Status', 'Message'], array_map(fn($r) => [V::e(Util::dt($r['created_at'])), V::e('#' . $r['order_number']),
+                V::e($r['item_name']), V::e(self::shopAction((string) $r['action'])), V::badge($r['status']), V::e($r['message'])], $shop)), 'Orders');
         }
 
         $devs = Db::all('SELECT * FROM devices WHERE license_id = ? ORDER BY status, id DESC', [$id]);
@@ -1615,8 +1637,7 @@ final class Admin
                 break;
             case 'convert':
                 Auth::require('trials.manage');
-                $period = Http::post('period');
-                [$lic, $key] = LicenseService::convertTrial($id, (int) $u['id'], Http::post('purchase_ref'), ($period !== '' && $period !== 'lifetime') ? (int) $period : 0);
+                [$lic, $key] = LicenseService::convertTrial($id, (int) $u['id'], Http::post('purchase_ref'), self::postedMonths('period') ?? 0);
                 if ($key === null) {
                     Http::flash('This trial was already converted to ' . $lic['public_id'] . '. No new license was created.', 'error');
                     Http::redirect('/admin/licenses/view', ['id' => $lic['id']]);
@@ -1625,8 +1646,9 @@ final class Admin
                 return;
             case 'renew':
                 Auth::require('licenses.status');
-                LicenseService::renewTerm($id, (int) Http::post('renew_months'), (int) $u['id'], $reason);
-                Http::flash((int) Http::post('renew_months') === 0 ? 'The license is now a Lifetime License.' : 'License renewed. The customer\'s device picks up the new end date at its next online check.');
+                $add = self::postedMonths('renew_months') ?? 0;
+                LicenseService::renewTerm($id, $add, (int) $u['id'], $reason);
+                Http::flash($add === 0 ? 'The license is now a Lifetime License.' : 'License renewed. The customer\'s device picks up the new end date at its next online check.');
                 break;
             case 'policy':
                 Auth::require('licenses.policy');
@@ -1738,16 +1760,6 @@ final class Admin
     private static function verificationLogs(): void
     {
         self::apiLogPage('License Verification Logs', ['verify', 'refresh', 'status', 'challenge'], '/admin/verification-logs');
-    }
-
-    private static function conversions(): void
-    {
-        $u = Auth::require('view');
-        $list = Db::all('SELECT n.id, n.public_id AS lifetime, n.created_at AS converted_at, t.id AS tid, t.public_id AS trial, t.created_at AS trial_created, t.trial_minutes, c.name, c.pharmacy_name, c.purchase_ref
-            FROM licenses n JOIN licenses t ON t.id = n.converted_from_id JOIN customers c ON c.id = n.customer_id ORDER BY n.id DESC LIMIT 200');
-        $rows = array_map(fn($r) => [V::e(Util::dt($r['converted_at'])), V::link('/admin/licenses/view', ['id' => $r['tid']], $r['trial']), V::link('/admin/licenses/view', ['id' => $r['id']], $r['lifetime']),
-            V::e($r['name']), V::e($r['pharmacy_name']), V::e(self::duration((int) $r['trial_minutes'])), V::e(self::remaining((int) $r['converted_at'] - (int) $r['trial_created'])), V::e($r['purchase_ref'])], $list);
-        self::out('Trial Conversion Reports', V::card(V::table(['Converted', 'Trial', 'Paid license', 'Customer', 'Business', 'Trial length', 'Time to convert', 'Purchase ref'], $rows, 'No conversions yet.')), $u);
     }
 
     private static function securityLogs(): void
@@ -1902,45 +1914,10 @@ final class Admin
         $info = Crypto::publicKeyInfo($kid);
         $keyCard = '<p class="mb-2 text-sm">Token signing algorithm: <b>ES256</b> (ECDSA P-256 / SHA-256). Key ID: <code>' . V::e($kid) . '</code>. The private key never leaves the server.</p>
             <p class="mb-1 text-sm">Public key (embedded in every app build — Excel: <code>Build-Workbook.ps1 -PublicKey</code>; Desktop and Android apps: the same value):</p>' . V::copyBox($kid . ':' . $info['xy_b64u'], 'sm', 'Copy public key');
-        self::out('System Settings', V::card(V::form('/admin/settings/save', $f), 'Licensing and support') . self::wooCard() . V::card($keyCard, 'Signing key'), $u);
+        self::out('System Settings', V::card(V::form('/admin/settings/save', $f), 'Licensing and support') . V::card($keyCard, 'Signing key'), $u);
     }
 
-    private static function wooCard(string $newSecret = ''): string
-    {
-        $hint = Util::setting('woo_secret_hint', '');
-        $seen = (int) Util::setting('woo_last_seen', '0');
-        $server = rtrim((string) Config::get('app_url', ''), '/') . Http::base();
-        $status = $hint !== '' ? '<span class="inline-flex items-center rounded-full bg-gx-mint px-2.5 py-0.5 text-xs font-semibold text-gx-forest">connected</span> <span class="text-sm text-gx-muted">secret ending <code>…' . V::e($hint) .
-            '</code>, created ' . V::e(Util::dt((int) Util::setting('woo_secret_created', '0'))) . ' · last shop request: ' . V::e($seen ? Util::dt($seen) : 'none yet') . '</span>'
-            : '<span class="inline-flex items-center rounded-full bg-gx-canvas px-2.5 py-0.5 text-xs font-semibold text-gx-ink">not set up</span>';
-        $html = '<div class="mb-4">' . $status . '</div>';
-        if ($newSecret !== '') {
-            $html .= '<div class="mb-4 rounded-xl border-2 border-dashed border-gx-accent bg-gx-mint p-4"><p class="mb-2 text-sm font-semibold text-gx-forest">New shop secret — copy it now, it is shown only once:</p>' .
-                V::copyBox($newSecret, 'sm', 'Copy secret') .
-                '<p class="mt-2 text-xs text-gx-forest">Paste it in WordPress → WooCommerce → GeckoX License → Shop secret. The old secret (if any) stopped working.</p></div>';
-        }
-        $html .= '<ol class="mb-4 list-decimal space-y-1 pl-5 text-sm text-gx-ink"><li>Install the plugin <b>GeckoX License for WooCommerce</b> in WordPress (Plugins → Add New → Upload).</li>' .
-            '<li>In WooCommerce → GeckoX License enter the license server address <code class="gx-code cursor-pointer" data-copy="' . V::e($server) . '" title="Click to copy">' . V::e($server) . '</code> and the shop secret.</li>' .
-            '<li>On each product, choose the <b>GeckoX license</b> type (Lifetime, 1/3/6/12/24 months, Free trial or Renewal).</li>' .
-            '<li>When an order is <b>Completed</b>, the key is created here and shown in the order e-mail and My Account. Refunds and cancellations suspend the license.</li></ol>';
-        $html .= '<div class="flex flex-wrap gap-3">' . V::form('/admin/settings/woo', '<input type="hidden" name="do" value="generate">' . V::button($hint !== '' ? 'Generate a new secret' : 'Generate shop secret', $hint !== '' ? 'secondary' : 'primary'), '') .
-            ($hint !== '' ? V::form('/admin/settings/woo', '<input type="hidden" name="do" value="disconnect">' . V::button('Disconnect shop', 'secondary'), '') : '') . '</div>';
-        return V::card($html, 'WooCommerce shop connection');
-    }
-
-    private static function wooSecret(): void
-    {
-        $u = Auth::require('settings.edit');
-        if (Http::post('do') === 'disconnect') {
-            Shop::disconnect((int) $u['id']);
-            Http::flash('The shop is disconnected. Orders are no longer accepted until you generate a new secret.');
-            Http::redirect('/admin/settings');
-        }
-        $secret = Shop::newSecret((int) $u['id']);
-        self::out('WooCommerce shop secret', self::wooCard($secret) . '<p class="text-sm">' . V::link('/admin/settings', [], '← Back to System Settings') . '</p>', $u);
-    }
-
-    // ================================================================== Orders (GeckoX and WooCommerce, kept apart)
+    // ================================================================== Orders (every order line delivered to this panel)
     private static function shopAction(string $a): string
     {
         if ($a === 'lifetime') {
@@ -1949,41 +1926,33 @@ final class Admin
         [$k, $n] = array_pad(explode(':', $a, 2), 2, '0');
         return match ($k) {
             'term' => self::monthsText((int) $n),
-            'renew' => 'Renewal +' . self::monthsText((int) $n),
+            'renew' => 'Renewal +' . LicenseService::monthsLabel((int) $n),
             'trial' => 'Trial ' . self::duration((int) $n),
+            'upgrade' => 'Upgrade to lifetime',
+            'convert' => 'Trial upgraded → ' . (str_starts_with($n, 'term:') ? LicenseService::monthsLabel((int) substr($n, 5)) : ($n === 'lifetime' ? 'Lifetime' : 'plan ' . $n)),
+            'plan' => 'Subscription: ' . $n,
             default => $a,
         };
     }
 
-    /** WooCommerce orders: never mixed with GeckoX (geckox.net) orders. */
-    private static function shopOrders(): void
-    {
-        $u = Auth::require('view');
-        $hint = Util::setting('woo_secret_hint', '');
-        $note = $hint === '' ? '<div class="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">The shop is not connected yet. ' .
-            (Auth::can($u, 'settings.edit') ? V::link('/admin/settings', [], 'Set it up in System Settings') . '.' : 'A Super Admin sets it up in System Settings.') . '</div>' : '';
-        self::orderList($u, Shop::SOURCE, '/admin/shop', 'WooCommerce Orders', 'Orders from the WooCommerce shop only. Orders placed on the geckox.net website are in ' .
-            V::link('/admin/website-orders', [], 'GeckoX orders') . '.', $note, 'No shop orders yet.');
-    }
-
-    /** Orders placed on the geckox.net website (Store API): never mixed with WooCommerce orders. */
-    private static function websiteOrders(): void
+    /** Orders: every order line the geckox.net website delivered (and older shop lines, kept as history). */
+    private static function orders(): void
     {
         $u = Auth::require('view');
         $note = Store::ready() && (int) Db::val("SELECT COUNT(*) FROM api_clients WHERE status = 'active'") > 0 ? '' :
             '<div class="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">geckox.net is not connected yet. ' .
-            (Auth::can($u, 'settings.edit') ? V::link('/admin/integrations', [], 'Create an API key in geckox.net Store') . '.' : 'A Super Admin sets it up in Settings → geckox.net Store.') . '</div>';
-        self::orderList($u, Store::SOURCE, '/admin/website-orders', 'GeckoX Orders', 'Orders placed on the geckox.net website only. Orders from the WooCommerce shop are in ' .
-            V::link('/admin/shop', [], 'WooCommerce orders') . '.', $note, 'No GeckoX orders yet.');
+            (Auth::can($u, 'settings.edit') ? V::link('/admin/integrations', [], 'Create an API key in geckox.net Store API') . '.' : 'A Super Admin sets it up in System → geckox.net Store API.') . '</div>';
+        self::orderList($u, '/admin/orders', 'Orders', 'Every paid order line: new licenses, renewals, trial upgrades and subscriptions. Each line is delivered once, so a retried order never makes a second license.',
+            $note, 'No orders yet.');
     }
 
-    private static function orderList(array $u, string $source, string $path, string $title, string $intro, string $note, string $empty): void
+    private static function orderList(array $u, string $path, string $title, string $intro, string $note, string $empty): void
     {
         $q = Http::get('q');
         $deleted = Http::get('show') === 'deleted';
         $page = max(1, (int) Http::get('page', '1'));
-        $w = 's.source = ? AND s.status ' . ($deleted ? "= 'deleted'" : "NOT IN ('deleted','purged')");
-        $p = [$source];
+        $w = 's.status ' . ($deleted ? "= 'deleted'" : "NOT IN ('deleted','purged')");
+        $p = [];
         if ($q !== '') {
             $w .= ' AND (s.order_number LIKE ? OR s.order_ref = ? OR c.name LIKE ? OR c.pharmacy_name LIKE ? OR c.email LIKE ? OR c.mobile LIKE ?)';
             array_push($p, '%' . $q . '%', $q, '%' . $q . '%', '%' . $q . '%', '%' . $q . '%', '%' . $q . '%');
@@ -1996,7 +1965,8 @@ final class Admin
         $back = '<input type="hidden" name="back" value="' . V::e($path) . '">';
         $modals = '';
         $rows = array_map(function ($r) use ($canDelete, $canRestore, $back, &$modals) {
-            $row = [V::e(Util::dt($r['created_at'])), '<span class="font-semibold">#' . V::e($r['order_number']) . '</span>', V::e($r['item_name']), V::e(self::shopAction((string) $r['action'])),
+            $row = [V::e(Util::dt($r['created_at'])), '<span class="font-semibold">#' . V::e($r['order_number']) . '</span>' . ($r['source'] !== Store::SOURCE ? ' <span class="gx-chip">older shop</span>' : ''),
+                V::e($r['item_name']), V::e(self::shopAction((string) $r['action'])),
                 V::badge($r['status']), $r['license_id'] ? V::link('/admin/licenses/view', ['id' => $r['license_id']], (string) $r['public_id']) : '-',
                 $r['customer_id'] && $r['cname'] !== null ? V::link('/admin/customers/view', ['id' => $r['customer_id']], $r['cname'] . ($r['pharmacy_name'] ? ' · ' . $r['pharmacy_name'] : '')) : '-', V::e($r['message'])];
             if ($canDelete) {
@@ -2024,14 +1994,14 @@ final class Admin
             }
             return $row;
         }, $list);
-        $c = fn(string $and = '') => (int) Db::val("SELECT COUNT(*) FROM shop_orders WHERE source = ? AND status NOT IN ('deleted','purged')" . $and, [$source]);
+        $c = fn(string $and = '') => (int) Db::val("SELECT COUNT(*) FROM shop_orders WHERE status NOT IN ('deleted','purged')" . $and);
         $kpi = '<div class="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-5">' .
             V::kpi('Order lines', $c(), 'indigo', 'cart') .
             V::kpi('Keys issued', $c(" AND status = 'issued'"), 'green', 'key') .
             V::kpi('Renewals', $c(" AND status = 'renewed'"), 'sky', 'refresh') .
             V::kpi('Trials refused', $c(" AND status = 'refused'"), 'amber', 'alert', 'already had a trial') .
             V::kpi('Refunded / cancelled', $c(" AND status IN ('refunded','cancelled')"), 'red', 'trend') . '</div>';
-        $nDeleted = (int) Db::val("SELECT COUNT(*) FROM shop_orders WHERE source = ? AND status = 'deleted'", [$source]);
+        $nDeleted = (int) Db::val("SELECT COUNT(*) FROM shop_orders WHERE status = 'deleted'");
         $tabs = '<div class="mb-4 flex flex-wrap gap-2 text-sm">' .
             '<a class="gx-btn gx-btn-sm ' . ($deleted ? 'gx-btn-secondary' : 'gx-btn-primary') . '" href="' . V::e(Http::url($path)) . '">Orders</a>' .
             '<a class="gx-btn gx-btn-sm ' . ($deleted ? 'gx-btn-primary' : 'gx-btn-secondary') . '" href="' . V::e(Http::url($path, ['show' => 'deleted'])) . '">Deleted (' . $nDeleted . ')</a></div>';
@@ -2072,7 +2042,7 @@ final class Admin
     {
         $u = Auth::require('records.delete');
         $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['ids'] ?? [])))));
-        $back = in_array(Http::post('back'), ['/admin/shop', '/admin/website-orders'], true) ? Http::post('back') : '/admin/shop';
+        $back = '/admin/orders';
         $reason = trim(Http::post('reason'));
         if (!$ids) {
             throw new ApiError('VALIDATION', 'Tick at least one order to delete.');
@@ -2112,7 +2082,7 @@ final class Admin
     {
         $u = Auth::require('records.delete');
         $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['ids'] ?? [])))));
-        $back = in_array(Http::post('back'), ['/admin/shop', '/admin/website-orders'], true) ? Http::post('back') : '/admin/shop';
+        $back = '/admin/orders';
         if (!$ids) {
             throw new ApiError('VALIDATION', 'Tick at least one order to restore.');
         }
@@ -2140,7 +2110,7 @@ final class Admin
     {
         $u = Auth::require('records.delete');
         $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['ids'] ?? [])))));
-        $back = in_array(Http::post('back'), ['/admin/shop', '/admin/website-orders'], true) ? Http::post('back') : '/admin/shop';
+        $back = '/admin/orders';
         if (!$ids) {
             throw new ApiError('VALIDATION', 'Tick at least one order to delete forever.');
         }

@@ -17,7 +17,7 @@ final class View
     }
 
     /**
-     * Sidebar, arranged like the geckox.net admin: a few top links, then groups (Catalog, Sales, Devices, People, Settings).
+     * Sidebar: Dashboard, then Catalog, Sales & Licensing, Devices, People and System.
      * [group title, items, collapsed by default]. An item is [path, query, label, permission, icon, children?];
      * children show under their parent while the parent or one of them is open, like the geckox.net admin.
      */
@@ -35,27 +35,26 @@ final class View
             ]],
             ['/admin/plans', [], 'Plans', 'view', 'layers'],
         ], false],
-        ['Sales', [
-            ['/admin/conversions', [], 'Reports', 'view', 'chart'],
+        ['Sales & Licensing', [
+            ['/admin/orders', [], 'Orders', 'view', 'cart'],
             ['/admin/licenses', [], 'Licenses', 'view', 'key'],
             ['/admin/subscriptions', [], 'Subscriptions', 'view', 'refresh'],
             ['/admin/trials', [], 'Trials', 'view', 'clock'],
-            ['/admin/website-orders', [], 'GeckoX orders', 'view', 'globe'],
-            ['/admin/shop', [], 'WooCommerce orders', 'view', 'cart'],
+            ['/admin/reports', [], 'Reports', 'view', 'chart'],
         ], false],
         ['Devices', [
             ['/admin/devices', [], 'Devices', 'view', 'monitor'],
-            ['/admin/reset-requests', [], 'Reset requests', 'view', 'swap'],
             ['/admin/activations', [], 'Activations', 'view', 'bolt'],
+            ['/admin/reset-requests', [], 'Reset requests', 'view', 'swap'],
             ['/admin/verification-logs', [], 'Verification logs', 'view', 'check'],
         ], false],
         ['People', [
             ['/admin/customers', [], 'Customers', 'view', 'users'],
             ['/admin/users', [], 'Admin users', 'users.manage', 'user'],
         ], false],
-        ['Settings', [
+        ['System', [
             ['/admin/settings', [], 'Settings', 'settings.edit', 'cog'],
-            ['/admin/integrations', [], 'geckox.net Store', 'settings.edit', 'link'],
+            ['/admin/integrations', [], 'geckox.net Store API', 'settings.edit', 'link'],
             ['/admin/security', [], 'Security logs', 'logs.security', 'shield'],
             ['/admin/database', [], 'Database updates', 'settings.edit', 'database'],
         ], true],

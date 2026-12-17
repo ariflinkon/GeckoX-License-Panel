@@ -13,11 +13,11 @@ anything changes in the panel (activation, renewal, suspension, expiry…)
 
 ## 1. Setup (once)
 
-1. Panel → **Settings → geckox.net Store** → **Create API key**. Copy the key id (`gxk_…`) and the secret (`gxs_…`). The secret is shown once.
+1. Panel → **System → geckox.net Store API** → **Create API key**. Copy the key id (`gxk_…`) and the secret (`gxs_…`). The secret is shown once.
    Optionally restrict the key to the geckox.net server's IP address.
 2. On the same page enter the **Webhook URL** of the website (HTTPS) and click **Create secret**. Copy the signing secret (`whsec_…`).
 3. Store all three values in the website's server configuration (environment variables or `wp-config.php`), never in the database or in front-end code.
-4. Set the panel cron job to run every 5 minutes (hPanel → Advanced → Cron Jobs): `/usr/bin/php /home/<user>/domains/geckox.net/public_html/license/bin/cron.php`. It retries webhooks.
+4. Set the panel cron job to run every 5 minutes (hPanel → Advanced → Cron Jobs): `/usr/bin/php /home/<user>/domains/geckox.net/public_html/license/bin/cron.php`. It retries webhooks and sends the expiry reminders (section 8.1).
 
 ## 2. Signing requests
 
@@ -78,8 +78,13 @@ A geckox.net account is identified by its own id, `external_id` (`[A-Za-z0-9_.-]
 and only when you send `"email_verified": true`. Mobile numbers are never used for linking (anyone can type someone else's number).
 Without a verified e-mail a new customer record is created.
 
+**Name and business.** `name` is always the customer's **personal name** (the person), `business` the **business / company name**.
+Never send the company in `name`: the panel's Licenses list shows `name` as the customer with the business under it. Empty
+values are ignored (they never wipe what is stored). When no `business` is sent for a new customer, the name is copied there.
+
 ### `PUT /api/store/v1/customers/{external_id}`
-Create or update. Call it on sign-up and when the profile changes.
+Create or update. Call it on sign-up and when the profile changes. Every non-empty field you send replaces the stored one
+(use it to correct names that were stored the wrong way round; see `customer.sync_requested` in section 8).
 
 ```json
 { "name": "Md Newaz Sharif", "business": "Sharif Pharmacy", "email": "newaz@example.com", "email_verified": true,
@@ -93,12 +98,14 @@ Profile plus every license with its devices, for the portal's "My licenses" page
 ## 4. Catalog
 
 ### `GET /api/store/v1/catalog`
-Active products with what can be sold. Use it to map WooCommerce/website products to panel codes.
+Active products with what can be sold. Use it to map website products to panel codes. `license_options` lists the usual
+periods; `term_months` says that **any whole number of months** in that range is accepted (`term:8`, `term:18`…).
 
 ```json
 { "products": [
   { "code": "PSEM", "name": "Pharmacy Stock & Expiry Manager Pro", "kind": "device", "categories": ["excel"],
-    "max_devices": 3, "license_options": ["lifetime","term:1","term:3","term:6","term:12","term:24","trial:1440","trial:4320","trial:10080"] },
+    "max_devices": 3, "license_options": ["lifetime","term:1","term:3","term:6","term:12","term:24","trial:1440","trial:4320","trial:10080"],
+    "term_months": { "min": 1, "max": 120 } },
   { "code": "geckox-grocery", "name": "Grocery & Super Shop Pro", "kind": "subscription", "categories": ["cloud","self_hosted"], "hosting": "both",
     "plans": [ { "code": "starter", "name": "Starter", "billing_months": 12, "trial_days": 14, "max_installations": 1, "entitlements": { "max_branches": 1 } } ] }
 ] }
@@ -135,17 +142,24 @@ Call when an order is **paid**. Each line is delivered once: sending the same `o
     { "line_id": "1", "product": "PSEM", "license": "term:12", "qty": 1, "name": "PSEM – 1 year" },
     { "line_id": "2", "product": "geckox-grocery", "plan": "starter", "months": 12, "hosting": "cloud" },
     { "line_id": "3", "product": "geckox-grocery", "plan": "business", "trial": true },
-    { "line_id": "4", "renew": "LIC-AB12CD34EF", "months": 12 }
+    { "line_id": "4", "renew": "LIC-AB12CD34EF", "months": 12 },
+    { "line_id": "5", "product": "PSEM", "license": "term:8", "extend_existing": true },
+    { "line_id": "6", "product": "PSEM", "license": "lifetime", "convert_trial": "LIC-TRIAL12345" }
   ]
 }
 ```
 
 | Item | Meaning |
 |---|---|
-| `product` + `license` | device product (Excel, Desktop, Android): `lifetime`, `term:N` (N = 1, 3, 6, 12, 24 months, starts at first activation), `trial:MINUTES` (must be enabled on the product) |
+| `product` + `license` | device product (Excel, Desktop, Android): `lifetime`, `term:N` (**any N from 1 to 120 months**, e.g. 3, 6, 8, 12, 24; starts at first activation), `trial:MINUTES` (must be enabled on the product) |
 | `product` + `plan` (+ `months`, `hosting`) | subscription for a server product; `months` defaults to the plan's billing period; `hosting` = `cloud` / `self_hosted` for products offered both ways |
 | `product` + `plan` + `"trial": true` | server trial with the plan's trial days |
-| `renew` + `months` | extend a license the same customer already has (fixed-period: `months` from the list above; subscription: any 1–60, default plan period) |
+| `renew` + `months` | extend a license the same customer already has: fixed-period any 1–120 months, added to the current end (or from today if it already ended, which also re-activates it); subscription any 1–60, default plan period |
+| `product` + `license` + `"extend_existing": true` | **same package bought again**: `term:N` adds N months to the customer's newest running or ended fixed-period license of that product; `lifetime` turns that license into a lifetime one. Status `renewed`, same key. If they have none, a new license is issued as usual |
+| `product` + `license: "renew:N"` | the same as `term:N` with `extend_existing` |
+| `product` + `plan` + `"extend_existing": true` | subscription bought again: a period is added to their running subscription of that product (and its plan is switched if you sell a different plan). Status `renewed` |
+| any new-license line + `"convert_trial": "LIC-…"` | **trial → paid upgrade**: if it is this customer's trial of the same product and not converted or revoked yet, that trial is upgraded: it becomes `converted`, its devices move to the new paid license (`converted_from_id` is set, it counts in the panel's Trial conversion report) and the line returns `issued` with the new key. Otherwise the field is ignored and the line issues normally. Device lines: `license` `lifetime` or `term:N`; server lines: `plan` (+ `months`) |
+| `convert` + (`license` or `plan`) | the strict form: `{"convert":"LIC-TRIAL…","license":"term:12"}` fails with `error` instead of issuing normally when the trial cannot be upgraded |
 | `qty` | 1–20; each unit becomes its own license (`line_id#1`, `line_id#2`, …) |
 
 Response:
@@ -161,8 +175,20 @@ Response:
 ```
 
 `status`: `issued` (new license, `key` included), `renewed` (existing license extended, keep using the old key), `refused` (trial already used),
-`error` (nothing stored for that line; fix and resend). **Store the key on your side when you receive it** (encrypted): the panel keeps only a hash,
+`error` (nothing stored for that line; fix and resend). `action` says what was done: `lifetime`, `term:8`, `trial:1440`, `plan:starter`,
+`renew:6`, `renew`, `upgrade:lifetime`, `convert:term:12`, `convert:lifetime`, `convert:starter`… **Store the key on your side when you receive it** (encrypted): the panel keeps only a hash,
 and `key` comes back on retries for 30 days only.
+
+### `GET /api/store/v1/orders/{order_id}`
+What was delivered for an order, for reconciliation (a paid order on the website without a key, a webhook that never arrived):
+
+```json
+{ "ok": true, "order": "8812", "number": "GX-8812",
+  "items": [ { "line_id": "1", "status": "issued", "action": "term:12", "key": "GXT-…", "license": { … } } ] }
+```
+
+`404 NOT_FOUND` means nothing was delivered for that order: send it again with `POST /orders` (safe to repeat, each line is delivered once).
+`key` is there for 30 days after delivery; after that, if the customer lost it, use `reset-key` (section 6) to issue a new one.
 
 ### `POST /api/store/v1/orders/{order_id}/reverse`
 Refund or cancellation: `{"status": "refunded"}` or `{"status": "cancelled"}`. New licenses from that order are suspended.
@@ -214,7 +240,7 @@ Event types: `license.created`, `trial.created`, `subscription.created`, `subscr
 `subscription.plan_changed`, `license.status` (suspended / revoked / re-activated), `license.expired`, `trial.expired`, `trial.converted`,
 `trial.extended`, `license.renewed`, `license.key_replaced`, `license.made_lifetime`, `license.policy_changed`, `license.moved`, `license.deleted`
 (`license` is `null`), `device.activated`, `device.reactivated`, `device.deactivated`, `device.reset`, `installation.activated`,
-`installation.deactivated`, and `ping` (the **Send test event** button).
+`installation.deactivated`, `license.expiring`, `customer.sync_requested` (both below), and `ping` (the **Send test event** button).
 
 The simplest correct handler re-reads the customer with `GET /customers/{external_id}` on any event and refreshes its cache.
 
@@ -231,9 +257,46 @@ $event = json_decode($raw, true);
 http_response_code(204);
 ```
 
+### 8.1 Expiry reminders: `license.expiring` and `license.expired`
+
+The panel's cron (every 5 minutes) sends **`license.expiring`** to geckox.net for its customers when a fixed-period license or a
+subscription's paid period ends in **14, 7, 3 or 1 days**, and when a trial ends in **3 or 1 days** (only for trials longer than that).
+Only the nearest reminder is sent, **once per license + `expires_at` + `days_left`** (a renewal moves `expires_at`, so the reminders
+start over). When a subscription's paid period has ended it sends **`license.expired`** with `days_left: 0` (fixed-period licenses
+already send `license.expired`, and trials `trial.expired`, when they end). The days can be changed in **System → geckox.net Store API**.
+
+```json
+{ "id": "evt_…", "type": "license.expiring", "created_at": 1797463562,
+  "data": {
+    "customer": { "external_id": "1042" },
+    "license":  { …license object without devices… },
+    "days_left": 7, "expires_at": 1798068362, "kind": "term", "expired": false,
+    "renew": { "action": "renew", "product": "PSEM", "plan": null, "months": 6,
+               "order_item": { "renew": "LIC-AB12CD34EF", "months": 6 } } } }
+```
+
+| Field | Meaning |
+|---|---|
+| `days_left` | 14, 7, 3, 1 (or 0 for `license.expired`) |
+| `kind` | `term` (fixed-period license), `subscription`, or `trial` |
+| `grace_until` | subscriptions only: the software keeps working until then |
+| `renew.order_item` | exactly the order item to send in `POST /orders` when the customer pays: `{"renew": "LIC-…", "months": N}` (N = what they bought last time; for a subscription the plan's billing months), or for a trial the upgrade `{"product": "…", "license": "lifetime", "convert_trial": "LIC-…"}` / `{"product": "…", "plan": "…", "convert_trial": "LIC-…"}`. The website applies its own price (a customer's locked renewal rate) before taking the payment |
+
+### 8.2 `customer.sync_requested`
+
+Sent when an admin presses **Ask geckox.net to resend** on **Customers → Check names** (customers whose name looks like the business
+name, an e-mail or a placeholder). The website should send each profile again with `PUT /customers/{external_id}`, with the person's
+name in `name` and the company in `business`:
+
+```json
+{ "type": "customer.sync_requested", "data": { "customers": [ { "external_id": "1042" }, { "external_id": "2001" } ], "reason": "…" } }
+```
+
+Up to 100 customers per event.
+
 ## 9. Staff sign-in from the website admin (optional)
 
-Off by default. Turn it on in **Settings → geckox.net Store → Website sign-in**.
+Off by default. Turn it on in **System → geckox.net Store API → Website sign-in**.
 
 The website sends the staff member's browser to:
 
@@ -268,4 +331,5 @@ s = hex HMAC-SHA256(API key secret, "site-sso\n" + e + "\n" + to + "\n" + t + "\
 - HTTPS only; the panel refuses plain HTTP.
 - Keys are stored by the panel only as HMAC hashes; the API secret and webhook secret are stored encrypted (AES-256-GCM).
 - Revoke a leaked API key in the panel and create a new one; requests signed with the old key fail immediately.
+  A revoked or never-used key can then be **deleted** for good (the deletion is written to the security log); a key in use must be revoked first.
 - Rate limits: 3000 requests/hour per IP and 6000/hour per key; 20 bad signatures/hour per IP raise a critical security log entry.

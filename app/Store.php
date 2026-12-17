@@ -8,13 +8,14 @@
  *   GET  /api/store/v1/catalog                                  products, license options and plans to sell
  *   PUT  /api/store/v1/customers/{external_id}                  create or update the customer behind a store account
  *   GET  /api/store/v1/customers/{external_id}                  profile + every license with devices (customer portal)
- *   POST /api/store/v1/orders                                   deliver a paid order: licenses / subscriptions / renewals
+ *   POST /api/store/v1/orders                                   deliver a paid order: licenses / subscriptions / renewals / trial upgrades
+ *   GET  /api/store/v1/orders/{order_id}                        what was delivered for an order (reconciliation, lost keys)
  *   POST /api/store/v1/orders/{order_id}/reverse                refund or cancellation
  *   GET  /api/store/v1/licenses/{public_id}?customer=ID         one license (portal detail page)
  *   POST /api/store/v1/licenses/{public_id}/reset-key           customer lost the key: issue a new one, old one stops
  *   POST /api/store/v1/licenses/{public_id}/devices/{id}/release   customer frees a device slot (limited per 30 days)
  *
- * Every request is signed with an API key created in Admin → Settings → geckox.net Store:
+ * Every request is signed with an API key created in Admin → System → geckox.net Store API:
  *   X-GX-Key: key id      X-GX-Timestamp: unix seconds      X-GX-Nonce: 16-64 random characters
  *   X-GX-Signature: hex HMAC-SHA256(secret, METHOD \n PATH?QUERY \n TIMESTAMP \n NONCE \n hex SHA-256(raw body))
  * A nonce is accepted once (replay protection) and the timestamp must be within 5 minutes.
@@ -104,6 +105,7 @@ final class Store
                 $method === 'PUT' && count($seg) === 2 && $seg[0] === 'customers' => ['customer' => self::customerOut(self::upsertCustomer($seg[1], $in, true))],
                 $method === 'GET' && count($seg) === 2 && $seg[0] === 'customers' => self::customerWithLicenses($seg[1]),
                 $method === 'POST' && $seg === ['orders'] => self::order($in),
+                $method === 'GET' && count($seg) === 2 && $seg[0] === 'orders' => self::orderStatus($seg[1]),
                 $method === 'POST' && count($seg) === 3 && $seg[0] === 'orders' && $seg[2] === 'reverse' => self::reverse($seg[1], $in),
                 $method === 'GET' && count($seg) === 2 && $seg[0] === 'licenses' => ['license' => self::licenseOut(self::ownedLicense($seg[1], Http::get('customer')), true)],
                 $method === 'POST' && count($seg) === 3 && $seg[0] === 'licenses' && $seg[2] === 'reset-key' => self::resetKey($seg[1], $in),
@@ -189,6 +191,7 @@ final class Store
                 $row['max_devices'] = (int) $p['default_max_devices'];
                 $row['license_options'] = array_merge(['lifetime'], array_map(fn ($m) => 'term:' . $m, LicenseService::TERM_MONTHS),
                     array_map(fn ($m) => 'trial:' . (int) $m, array_filter(explode(',', (string) $p['trial_options']))));
+                $row['term_months'] = ['min' => 1, 'max' => LicenseService::MAX_TERM_MONTHS];   // any whole number of months in this range is accepted, not only the presets
             }
             $products[] = $row;
         }
@@ -307,6 +310,7 @@ final class Store
     private static function upsertCustomer(string $externalId, array $c, bool $overwrite): array
     {
         $ext = self::SOURCE . ':' . self::externalId($externalId);
+        $overwrite = $overwrite || ($c['overwrite'] ?? false) === true;          // an order may also carry the corrected profile
         $str = fn (string $k, int $max) => mb_substr(trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string) ($c[$k] ?? '')) ?? ''), 0, $max);
         $email = Util::normEmail($str('email', 190));
         if ($email !== null && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -329,7 +333,8 @@ final class Store
         if ($found) {
             $set = [];
             foreach ($fields as $k => $v) {
-                if ($overwrite || $found[$k] === null || $found[$k] === '') {
+                $fix = ($k === 'name' && self::nameLooksWrong($found, $fields)) || ($k === 'pharmacy_name' && self::businessLooksCopied($found, $fields));
+                if (($overwrite || $fix || $found[$k] === null || $found[$k] === '') && (string) $found[$k] !== (string) $v) {
                     $set[$k] = $v;
                 }
             }
@@ -348,6 +353,33 @@ final class Store
         Util::event('store', self::SOURCE, null, $id, 'customer.created', ['external_id' => $externalId]);
 
         return Db::one('SELECT * FROM customers WHERE id = ?', [$id]);
+    }
+
+    /**
+     * The stored personal name is a stand-in that a real one from geckox.net may replace even when the caller does not
+     * ask to overwrite (orders): the e-mail or mobile used because no name was sent, the "geckox.net customer N"
+     * placeholder, or the business name copied into the name field while geckox.net now sends a different personal name.
+     */
+    public static function nameLooksWrong(array $found, array $incoming = []): bool
+    {
+        $name = mb_strtolower(trim((string) $found['name']));
+        if ($name === '' || str_starts_with($name, 'geckox.net customer ') || $name === mb_strtolower(trim((string) $found['email']))
+            || $name === mb_strtolower(trim((string) $found['mobile'])) || filter_var($name, FILTER_VALIDATE_EMAIL)) {
+            return true;
+        }
+        $new = mb_strtolower(trim((string) ($incoming['name'] ?? '')));
+        $biz = mb_strtolower(trim((string) ($incoming['pharmacy_name'] ?? $found['pharmacy_name'])));
+
+        return $new !== '' && $name === mb_strtolower(trim((string) $found['pharmacy_name'])) && $new !== $name && $new !== $biz;
+    }
+
+    /** The business name is only a copy of the personal name (no business was sent at sign-up) and a real one arrives now. */
+    private static function businessLooksCopied(array $found, array $incoming): bool
+    {
+        $biz = mb_strtolower(trim((string) $found['pharmacy_name']));
+        $new = mb_strtolower(trim((string) ($incoming['pharmacy_name'] ?? '')));
+
+        return $new !== '' && $new !== $biz && ($biz === '' || $biz === '(not provided yet)' || $biz === mb_strtolower(trim((string) $found['name'])));
     }
 
     private static function customerOut(array $c): array
@@ -525,26 +557,28 @@ final class Store
         if (isset($it['renew'])) {                                                // renewal of something the customer already has
             $lic = Db::one('SELECT * FROM licenses WHERE public_id = ? AND customer_id = ?', [strtoupper(trim((string) $it['renew'])), $customerId])
                 ?? throw new ApiError('NOT_FOUND', 'License ' . $it['renew'] . ' does not belong to this customer.', 404);
-            if ($lic['type'] === 'subscription') {
-                Subscriptions::recordPayment((int) $lic['id'], 0, self::SOURCE, '#' . $number, $ref, $months);
-
-                return ['action' => 'renew', 'status' => 'renewed', 'license_id' => (int) $lic['id'], 'message' => null];
-            }
-            if ($lic['type'] === 'term') {
-                if (!in_array((int) $months, LicenseService::TERM_MONTHS, true)) {
-                    throw new ApiError('VALIDATION', 'months must be one of ' . implode(', ', LicenseService::TERM_MONTHS) . ' to renew a fixed-period license.');
-                }
-                LicenseService::renewLocked((int) $lic['id'], (int) $months, 0, $ref, 'store');
-
-                return ['action' => 'renew:' . $months, 'status' => 'renewed', 'license_id' => (int) $lic['id'], 'message' => null];
-            }
-            throw new ApiError('VALIDATION', 'Only fixed-period licenses and subscriptions can be renewed.');
+            return self::renewExisting($lic, $months, $number, $ref);
         }
+        if (isset($it['convert'])) {                                              // trial → paid, keeping the trial's devices
+            return self::convertLine($it, $customerId, $number, $ref, $months);
+        }
+        $extend = ($it['extend_existing'] ?? false) === true;                    // same product bought again: add the time to what they have
 
         $code = trim((string) ($it['product'] ?? ''));
         $product = $code !== '' ? Db::one('SELECT * FROM products WHERE code = ? OR code = ?', [$code, strtoupper($code)]) : null;
         if (!$product || $product['status'] !== 'active') {
             throw new ApiError('VALIDATION', 'Unknown or inactive product "' . $code . '".');
+        }
+        // A normal new-license line that also names the customer's trial ("convert_trial"): upgrade that trial instead of
+        // issuing beside it, so the trial is marked converted, keeps its devices and counts in Reports. A trial that is not
+        // this customer's, is for another product, or was already converted/revoked is ignored and the line issues normally.
+        if (isset($it['convert_trial']) && !isset($it['trial'])) {
+            $trial = Db::one("SELECT * FROM licenses WHERE public_id = ? AND customer_id = ? AND product_id = ? AND type = 'trial' AND status NOT IN ('converted','revoked')",
+                [strtoupper(trim((string) $it['convert_trial'])), $customerId, (int) $product['id']]);
+            $deviceOk = Catalog::isServer($product) || preg_match('/^(lifetime|term:\d{1,4})$/', strtolower(trim((string) ($it['license'] ?? ''))));
+            if ($trial && $deviceOk) {
+                return self::convertLine(['convert' => $trial['public_id']] + $it, $customerId, $number, $ref, $months);
+            }
         }
 
         if (Catalog::isServer($product)) {
@@ -565,6 +599,13 @@ final class Store
                 }
                 Db::update('licenses', ['plan_id' => (int) $plan['id'], 'offline_days' => (int) $plan['offline_days'], 'trial_minutes' => (int) $plan['trial_days'] * 1440], 'id = ?', [(int) $lic['id']]);
                 $action = 'trial:' . $plan['code'];
+            } elseif ($extend && ($cur = Db::one("SELECT * FROM licenses WHERE customer_id = ? AND product_id = ? AND type = 'subscription' AND status = 'active' ORDER BY id DESC LIMIT 1",
+                [$customerId, (int) $product['id']]))) {
+                if ((int) $cur['plan_id'] !== (int) $plan['id']) {
+                    Subscriptions::changePlan((int) $cur['id'], (int) $plan['id'], 0, $ref);
+                }
+
+                return self::renewExisting(Db::one('SELECT * FROM licenses WHERE id = ?', [(int) $cur['id']]), $months, $number, $ref);
             } else {
                 [$lic, $key] = Subscriptions::createLicense($customerId, (int) $plan['id'], 0, $ref);
                 Subscriptions::recordPayment((int) $lic['id'], 0, self::SOURCE, '#' . $number, $ref, $months);
@@ -577,9 +618,22 @@ final class Store
             return ['action' => $action, 'status' => 'issued', 'license_id' => (int) $lic['id'], 'key_enc' => Crypto::seal($key, 'shop-key'), 'message' => null];
         }
 
-        $spec = Shop::spec((string) ($it['license'] ?? ''), $product);
-        if ($spec['action'] === 'renew') {
-            throw new ApiError('VALIDATION', 'Use {"renew":"LIC-…","months":N} to renew a license.');
+        $spec = self::spec((string) ($it['license'] ?? ''), $product);
+        if ($spec['action'] === 'renew' || ($extend && in_array($spec['action'], ['term', 'lifetime'], true))) {
+            // Bought again: extend the customer's newest running (or ended) fixed-period license of this product instead of
+            // refusing or issuing a second key. Lifetime bought on top of a fixed period makes that license lifetime.
+            $cur = Db::one("SELECT * FROM licenses WHERE customer_id = ? AND product_id = ? AND type = 'term' AND status IN ('active','expired')
+                ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END, expires_at DESC, id DESC LIMIT 1", [$customerId, (int) $product['id']]);
+            if ($cur) {
+                $m = $spec['action'] === 'lifetime' ? 0 : (int) $spec['months'];
+                $lic = LicenseService::renewLocked((int) $cur['id'], $m, 0, $ref, 'store');
+
+                return ['action' => $m === 0 ? 'upgrade:lifetime' : 'renew:' . $m, 'status' => 'renewed', 'license_id' => (int) $lic['id'],
+                    'message' => ($m === 0 ? 'License ' . $lic['public_id'] . ' is now lifetime.' : 'Added ' . LicenseService::monthsLabel($m) . ' to ' . $lic['public_id'] . '.') . ' Keep using the same key.'];
+            }
+            if ($spec['action'] === 'renew') {                                    // nothing to extend: a new fixed-period license
+                $spec = ['action' => 'term', 'months' => $spec['months'], 'label' => 'term:' . $spec['months']];
+            }
         }
         try {
             [$lic, $key] = match ($spec['action']) {
@@ -595,6 +649,104 @@ final class Store
         }
 
         return ['action' => $spec['label'], 'status' => 'issued', 'license_id' => (int) $lic['id'], 'key_enc' => Crypto::seal($key, 'shop-key'), 'message' => null];
+    }
+
+    /** Add paid time to a license the customer already has (fixed-period: N months; subscription: a new period). */
+    private static function renewExisting(array $lic, ?int $months, string $number, string $ref): array
+    {
+        if ($lic['type'] === 'subscription') {
+            Subscriptions::recordPayment((int) $lic['id'], 0, self::SOURCE, '#' . $number, $ref, $months);
+
+            return ['action' => 'renew', 'status' => 'renewed', 'license_id' => (int) $lic['id'], 'message' => null];
+        }
+        if ($lic['type'] === 'term') {
+            if ($months === null || !LicenseService::validTermMonths($months)) {
+                throw new ApiError('VALIDATION', 'months must be a whole number from 1 to ' . LicenseService::MAX_TERM_MONTHS . ' to renew a fixed-period license.');
+            }
+            LicenseService::renewLocked((int) $lic['id'], $months, 0, $ref, 'store');
+
+            return ['action' => 'renew:' . $months, 'status' => 'renewed', 'license_id' => (int) $lic['id'], 'message' => null];
+        }
+        throw new ApiError('VALIDATION', 'Only fixed-period licenses and subscriptions can be renewed.');
+    }
+
+    /**
+     * {"convert":"LIC-TRIAL","license":"lifetime|term:N"} (device trial) or {"convert":"LIC-TRIAL","plan":"starter","months":12} (server trial).
+     * The trial becomes "converted", its devices move to the new paid license, and the conversion shows in Reports.
+     */
+    private static function convertLine(array $it, int $customerId, string $number, string $ref, ?int $months): array
+    {
+        $trial = Db::one('SELECT * FROM licenses WHERE public_id = ? AND customer_id = ?', [strtoupper(trim((string) $it['convert'])), $customerId])
+            ?? throw new ApiError('NOT_FOUND', 'Trial ' . $it['convert'] . ' does not belong to this customer.', 404);
+        if ($trial['type'] !== 'trial') {
+            throw new ApiError('VALIDATION', $trial['public_id'] . ' is not a trial. Use "renew" to extend a paid license.');
+        }
+        if ($trial['status'] === 'revoked') {
+            throw new ApiError('VALIDATION', 'Trial ' . $trial['public_id'] . ' was revoked and cannot be upgraded.');
+        }
+        $product = Catalog::find((int) $trial['product_id']) ?? throw new ApiError('NOT_FOUND', 'Product not found.', 404);
+        if (Catalog::isServer($product)) {
+            $plan = isset($it['plan']) ? Db::one("SELECT * FROM plans WHERE product_id = ? AND code = ? AND status = 'active'", [(int) $product['id'], (string) $it['plan']])
+                : Subscriptions::planForLicense($trial);
+            if (!$plan) {
+                throw new ApiError('VALIDATION', 'Unknown or inactive plan "' . ($it['plan'] ?? '') . '" for ' . $product['code'] . '.');
+            }
+            [$lic, $key] = Subscriptions::convertTrial((int) $trial['id'], (int) $plan['id'], 0, $ref, $months, 'store');
+            if ($key !== null && !empty($trial['hosting']) && Catalog::ready()) {
+                Db::update('licenses', ['hosting' => $trial['hosting']], 'id = ?', [(int) $lic['id']]);
+            }
+            $action = 'convert:' . $plan['code'];
+        } else {
+            $spec = self::spec((string) ($it['license'] ?? 'lifetime'), $product);
+            if (!in_array($spec['action'], ['lifetime', 'term'], true)) {
+                throw new ApiError('VALIDATION', 'A trial converts to "lifetime" or "term:N".');
+            }
+            [$lic, $key] = LicenseService::convertTrial((int) $trial['id'], 0, $ref, $spec['action'] === 'term' ? (int) $spec['months'] : 0, 'store');
+            $action = 'convert:' . $spec['label'];
+        }
+        $action = substr($action, 0, 20);
+        if ($key === null) {                                                      // converted earlier (e.g. by an admin): nothing new to issue
+            return ['action' => $action, 'status' => 'issued', 'license_id' => (int) $lic['id'], 'key_enc' => null,
+                'message' => 'This trial was already converted to ' . $lic['public_id'] . '. Use reset-key if the customer needs the key again.'];
+        }
+
+        return ['action' => $action, 'status' => 'issued', 'license_id' => (int) $lic['id'], 'key_enc' => Crypto::seal($key, 'shop-key'), 'message' => null];
+    }
+
+    /** GET /orders/{order_id}: every delivered line of an order with its license (and key, for 30 days), to find paid orders without a key. */
+    private static function orderStatus(string $orderRef): array
+    {
+        $orderRef = self::token(rawurldecode($orderRef), 40, 'order id');
+        $rows = Db::all("SELECT * FROM shop_orders WHERE source = ? AND order_ref = ? AND status <> 'purged' ORDER BY id", [self::SOURCE, $orderRef]);
+        if (!$rows) {
+            throw new ApiError('NOT_FOUND', 'Nothing was delivered for that order yet. Send it with POST /orders (safe to repeat).', 404);
+        }
+
+        return ['order' => $orderRef, 'number' => $rows[0]['order_number'], 'items' => array_map(fn ($r) => self::lineResult($r), $rows)];
+    }
+
+    /** lifetime | term:N | renew:N (N = 1–120 months) | trial:MINUTES (must be enabled on the product) */
+    public static function spec(string $s, array $product): array
+    {
+        $s = strtolower(trim($s));
+        if ($s === 'lifetime') {
+            return ['action' => 'lifetime', 'label' => 'lifetime'];
+        }
+        if (preg_match('/^(term|renew):(\d{1,4})$/', $s, $m)) {
+            if (!LicenseService::validTermMonths((int) $m[2])) {
+                throw new ApiError('VALIDATION', 'A license period must be 1 to ' . LicenseService::MAX_TERM_MONTHS . ' months.');
+            }
+
+            return ['action' => $m[1], 'months' => (int) $m[2], 'label' => $m[1] . ':' . (int) $m[2]];
+        }
+        if (preg_match('/^trial:(\d{1,6})$/', $s, $m)) {
+            if (!in_array((int) $m[1], array_map('intval', explode(',', (string) $product['trial_options'])), true)) {
+                throw new ApiError('VALIDATION', 'That trial duration is not enabled for this product on the license server.');
+            }
+
+            return ['action' => 'trial', 'minutes' => (int) $m[1], 'label' => 'trial:' . (int) $m[1]];
+        }
+        throw new ApiError('VALIDATION', 'Unknown license type "' . $s . '" on an order item.');
     }
 
     private static function lineResult(array $row): array
@@ -689,6 +841,26 @@ final class Store
         $c = Db::one('SELECT * FROM api_clients WHERE id = ?', [$id]) ?? throw new ApiError('NOT_FOUND', 'API key not found', 404);
         Db::update('api_clients', ['status' => 'revoked', 'revoked_at' => Util::now()], 'id = ?', [$id]);
         Util::security('warning', 'store.key_revoked', ['key' => $c['key_id']], $adminId);
+    }
+
+    /**
+     * Delete an API key for good: a revoked key, or one that was never used. A key in use must be revoked first,
+     * so a click can never cut off the live website. Logged in the security log.
+     */
+    public static function deleteClient(int $id, int $adminId): array
+    {
+        $c = Db::one('SELECT * FROM api_clients WHERE id = ?', [$id]) ?? throw new ApiError('NOT_FOUND', 'API key not found', 404);
+        if ($c['status'] === 'active' && (int) $c['last_used_at'] > 0) {
+            throw new ApiError('VALIDATION', 'This key is active and has been used. Revoke it first, then delete it.');
+        }
+        Db::tx(function () use ($id) {
+            Db::q('DELETE FROM api_nonces WHERE client_id = ?', [$id]);
+            Db::q('DELETE FROM api_clients WHERE id = ?', [$id]);
+        });
+        Util::security('warning', 'store.key_deleted', ['key' => $c['key_id'], 'name' => $c['name'], 'was' => $c['status'],
+            'last_used_at' => (int) $c['last_used_at'] ?: null], $adminId);
+
+        return $c;
     }
 
     // ================================================================== sign-in to the website
@@ -876,6 +1048,166 @@ final class Store
         return [false, $resp === false ? 'Network: ' . $err : 'HTTP ' . $code . ': ' . mb_substr(trim(strip_tags((string) $resp)), 0, 180)];
     }
 
+    // ================================================================== expiry reminders (cron)
+
+    /** Days before the end at which "license.expiring" is sent, for fixed-period licenses and subscriptions. */
+    public const REMINDER_DAYS = '14,7,3,1';
+    /** The same for trials (only when the trial is longer than that many days). */
+    public const TRIAL_REMINDER_DAYS = '3,1';
+
+    public static function remindersReady(): bool
+    {
+        try {
+            return self::ready() && !in_array('2026_12_17_012_expiry_reminders', Migrator::pending(), true);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /** @return list<int> reminder days from a setting such as "14,7,3,1", largest first */
+    public static function reminderDays(string $setting, string $default): array
+    {
+        $days = array_values(array_unique(array_filter(array_map('intval', explode(',', Util::setting($setting, $default))), fn ($d) => $d >= 1 && $d <= 60)));
+        rsort($days);
+
+        return $days;
+    }
+
+    /**
+     * Cron: queue "license.expiring" for geckox.net customers whose fixed-period license, subscription period or trial ends
+     * within one of the reminder days (only the nearest one is sent, once per license + end date + days), and
+     * "license.expired" when a subscription's paid period has ended (fixed-period licenses and trials already send
+     * license.expired / trial.expired when the cron marks them). A renewal moves the end date, so reminders start over.
+     * Only while the webhook URL is set. Returns the number of events queued.
+     */
+    public static function expiryReminders(int $limit = 500): int
+    {
+        if (!self::remindersReady() || Util::setting('store_webhook_url', '') === '') {
+            return 0;
+        }
+        $now = Util::now();
+        $days = self::reminderDays('expiry_reminder_days', self::REMINDER_DAYS);
+        $tdays = self::reminderDays('trial_reminder_days', self::TRIAL_REMINDER_DAYS);
+        $limit = max(1, min(2000, $limit));
+        $store = "JOIN customers c ON c.id = l.customer_id WHERE c.external_ref LIKE 'geckox:%'";
+        $cands = [];
+        $until = $now + ($days ? $days[0] : 0) * 86400;
+        if ($days) {
+            foreach (Db::all("SELECT l.*, l.expires_at AS end_at FROM licenses l $store AND l.type = 'term' AND l.status = 'active' AND l.expires_at > ? AND l.expires_at <= ?
+                ORDER BY l.expires_at LIMIT $limit", [$now, $until]) as $l) {
+                $cands[] = [$l, 'term', $days];
+            }
+        }
+        // subscriptions: the end of the latest paid period; also the ones that ended in the last 2 days (license.expired)
+        foreach (Db::all("SELECT l.*, x.end_at, x.grace_at FROM licenses l JOIN (SELECT license_id, MAX(period_end) AS end_at, MAX(grace_until) AS grace_at FROM subscriptions
+            WHERE status = 'active' GROUP BY license_id) x ON x.license_id = l.id $store AND l.type = 'subscription' AND l.status = 'active'
+            AND x.end_at > " . ($now - 2 * 86400) . ' AND x.end_at <= ' . max($until, $now) . " ORDER BY x.end_at LIMIT $limit") as $l) {   // integers inline: SQLite compares a bound value with MAX() as text
+            $cands[] = [$l, 'subscription', $days];
+        }
+        if ($tdays) {
+            foreach (Db::all("SELECT l.*, l.trial_expires_at AS end_at FROM licenses l $store AND l.type = 'trial' AND l.status = 'active' AND l.trial_expires_at > ? AND l.trial_expires_at <= ?
+                ORDER BY l.trial_expires_at LIMIT $limit", [$now, $now + $tdays[0] * 86400]) as $l) {
+                $cands[] = [$l, 'trial', array_values(array_filter($tdays, fn ($d) => (int) $l['trial_minutes'] > $d * 1440))];   // a 1-day trial gets no "1 day left"
+            }
+        }
+        $queued = 0;
+        foreach ($cands as [$l, $kind, $stages]) {
+            $end = (int) $l['end_at'];
+            $left = $end - $now;
+            $stage = null;
+            if ($left <= 0) {
+                $stage = $kind === 'subscription' ? 0 : null;
+            } else {
+                foreach (array_reverse($stages) as $d) {                            // the nearest reminder day we are inside
+                    if ($left <= $d * 86400) {
+                        $stage = $d;
+                        break;
+                    }
+                }
+            }
+            if ($stage === null || (int) Db::val('SELECT COUNT(*) FROM expiry_reminders WHERE license_id = ? AND period_end = ? AND stage <= ?', [(int) $l['id'], $end, $stage]) > 0) {
+                continue;
+            }
+            try {
+                Db::insert('expiry_reminders', ['license_id' => (int) $l['id'], 'period_end' => $end, 'stage' => $stage, 'kind' => $kind, 'sent_at' => $now]);
+            } catch (\PDOException) {
+                continue;                                                           // a parallel cron run took it
+            }
+            $type = $stage === 0 ? 'license.expired' : 'license.expiring';
+            self::enqueue($type, self::reminderData($l, $kind, $stage, $end, $now));
+            Util::event('system', 'cron', (int) $l['id'], (int) $l['customer_id'], 'license.expiry_reminder', ['kind' => $kind, 'days_left' => $stage, 'expires_at' => $end, 'webhook' => $type]);
+            $queued++;
+        }
+
+        return $queued;
+    }
+
+    /** data of license.expiring / license.expired (subscription): what the website needs for a one-click renewal or upgrade link. */
+    public static function reminderData(array $l, string $kind, int $daysLeft, int $end, int $now): array
+    {
+        $ext = (string) Db::val('SELECT external_ref FROM customers WHERE id = ?', [(int) $l['customer_id']]);
+        $p = Catalog::find((int) $l['product_id']) ?? [];
+        $plan = !empty($l['plan_id']) ? Db::one('SELECT code, name, billing_months FROM plans WHERE id = ?', [(int) $l['plan_id']]) : null;
+        $data = ['customer' => ['external_id' => substr($ext, strlen(self::SOURCE) + 1)], 'license' => self::licenseOut($l),
+            'days_left' => $daysLeft, 'expires_at' => $end, 'kind' => $kind, 'expired' => $end <= $now];
+        if ($kind === 'subscription') {
+            $data['grace_until'] = isset($l['grace_at']) ? (int) $l['grace_at'] : null;
+            $months = (int) ($plan['billing_months'] ?? 12) ?: 12;
+            $data['renew'] = ['action' => 'renew', 'product' => $p['code'] ?? null, 'plan' => $plan['code'] ?? null, 'months' => $months,
+                'order_item' => ['renew' => $l['public_id'], 'months' => $months]];
+        } elseif ($kind === 'term') {
+            $months = self::lastPeriodMonths($l);
+            $data['renew'] = ['action' => 'renew', 'product' => $p['code'] ?? null, 'plan' => null, 'months' => $months,
+                'order_item' => ['renew' => $l['public_id'], 'months' => $months]];
+        } else {                                                                     // trial: offer the paid upgrade
+            $item = Catalog::isServer($p) ? ['product' => $p['code'] ?? null, 'plan' => $plan['code'] ?? (Subscriptions::planForLicense($l)['code'] ?? null), 'convert_trial' => $l['public_id']]
+                : ['product' => $p['code'] ?? null, 'license' => 'lifetime', 'convert_trial' => $l['public_id']];
+            $data['renew'] = ['action' => 'upgrade', 'product' => $p['code'] ?? null, 'plan' => $item['plan'] ?? null, 'months' => null, 'order_item' => $item];
+        }
+
+        return $data;
+    }
+
+    /** How many months the customer bought last time (latest renewal, else the original period), to pre-fill the renewal. */
+    private static function lastPeriodMonths(array $l): int
+    {
+        foreach (Db::all("SELECT action, detail FROM events WHERE license_id = ? AND action IN ('license.created','license.renewed') ORDER BY id DESC LIMIT 5", [(int) $l['id']]) as $e) {
+            $d = json_decode((string) $e['detail'], true) ?: [];
+            $m = (int) ($e['action'] === 'license.renewed' ? ($d['added_months'] ?? 0) : ($d['term_months'] ?? 0));
+            if (LicenseService::validTermMonths($m)) {
+                return $m;
+            }
+        }
+
+        return LicenseService::validTermMonths((int) $l['term_months']) ? min((int) $l['term_months'], 12) : 12;
+    }
+
+    /**
+     * Ask geckox.net to send these customers' profiles again (PUT /customers/{external_id}), e.g. after names were
+     * stored the wrong way round. Queues "customer.sync_requested" with up to 100 customers per event. Returns how many.
+     */
+    public static function requestCustomerSync(array $customerIds, int $adminId): int
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $customerIds))));
+        if (!$ids || !self::ready() || Util::setting('store_webhook_url', '') === '') {
+            return 0;
+        }
+        $ext = [];
+        foreach (array_chunk($ids, 500) as $chunk) {
+            foreach (Db::all("SELECT external_ref FROM customers WHERE id IN (" . implode(',', array_fill(0, count($chunk), '?')) . ") AND external_ref LIKE 'geckox:%'", $chunk) as $r) {
+                $ext[] = ['external_id' => substr((string) $r['external_ref'], strlen(self::SOURCE) + 1)];
+            }
+        }
+        foreach (array_chunk($ext, 100) as $part) {
+            self::enqueue('customer.sync_requested', ['customers' => $part, 'reason' => 'Send name (person) and business (company) again; the panel shows them as stored.']);
+        }
+        if ($ext) {
+            Util::security('info', 'store.customer_sync_requested', ['customers' => count($ext)], $adminId);
+        }
+
+        return count($ext);
+    }
+
     /** Cron housekeeping: forget delivered webhooks after 30 days, used nonces after they expire, old keys after 30 days. */
     public static function housekeeping(): void
     {
@@ -886,5 +1218,8 @@ final class Store
         Db::q('DELETE FROM api_nonces WHERE expires_at < ?', [$now]);
         Db::q("DELETE FROM webhook_outbox WHERE status = 'sent' AND created_at < ?", [$now - 30 * 86400]);
         Db::q('UPDATE shop_orders SET key_enc = NULL WHERE key_enc IS NOT NULL AND created_at < ?', [$now - self::KEEP_KEYS_DAYS * 86400]);
+        if (self::remindersReady()) {
+            Db::q('DELETE FROM expiry_reminders WHERE sent_at < ?', [$now - 400 * 86400]);
+        }
     }
 }

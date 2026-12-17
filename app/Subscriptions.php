@@ -95,7 +95,7 @@ final class Subscriptions
      */
     public static function recordPayment(int $licenseId, int $adminId, string $source, string $ref, string $reason, ?int $months = null, ?int $until = null): array
     {
-        if (!in_array($source, ['admin', 'woocommerce', 'piprapay', 'conversion', 'geckox'], true)) {
+        if (!in_array($source, ['admin', 'piprapay', 'conversion', 'geckox'], true)) {
             throw new ApiError('VALIDATION', 'Unknown payment source.');
         }
         if ($source === 'admin' && mb_strlen(trim($reason)) < 3) {
@@ -191,7 +191,7 @@ final class Subscriptions
      * to the new license, and the first period is recorded.
      * Returns [license, plaintextKeyOrNullIfAlreadyConverted].
      */
-    public static function convertTrial(int $trialId, int $planId, int $adminId, string $purchaseRef): array
+    public static function convertTrial(int $trialId, int $planId, int $adminId, string $purchaseRef, ?int $months = null, string $actor = 'admin'): array
     {
         $existing = Db::one('SELECT * FROM licenses WHERE converted_from_id = ?', [$trialId]);
         if ($existing) {
@@ -206,7 +206,7 @@ final class Subscriptions
         }
 
         [$lic, $key] = self::createLicense((int) $trial['customer_id'], $planId, $adminId, 'Converted from trial ' . $trial['public_id'] . '. Purchase: ' . $purchaseRef);
-        Db::tx(function () use ($trial, $lic, $adminId, $purchaseRef) {
+        Db::tx(function () use ($trial, $lic, $adminId, $purchaseRef, $actor) {
             Db::update('licenses', ['converted_from_id' => (int) $trial['id'], 'updated_at' => Util::now()], 'id = ?', [(int) $lic['id']]);
             Db::update('licenses', ['status' => 'converted', 'converted_to_id' => (int) $lic['id'], 'updated_at' => Util::now()], 'id = ?', [(int) $trial['id']]);
             $moved = Db::update('devices', ['license_id' => (int) $lic['id']], 'license_id = ? AND status = ?', [(int) $trial['id'], 'active']);
@@ -214,11 +214,11 @@ final class Subscriptions
                 Db::update('licenses', ['activated_at' => Util::now()], 'id = ?', [(int) $lic['id']]);
             }
             Util::customerUpdatePurchase((int) $trial['customer_id'], $purchaseRef);
-            Util::event('admin', (string) $adminId, (int) $trial['id'], (int) $trial['customer_id'], 'trial.converted', [
-                'subscription_license' => $lic['public_id'], 'installations_moved' => $moved, 'purchase_ref' => $purchaseRef,
+            Util::event($actor, $actor === 'admin' ? (string) $adminId : $actor, (int) $trial['id'], (int) $trial['customer_id'], 'trial.converted', [
+                'subscription_license' => $lic['public_id'], 'paid_license' => $lic['public_id'], 'installations_moved' => $moved, 'purchase_ref' => $purchaseRef,
             ]);
         });
-        self::recordPayment((int) $lic['id'], $adminId, 'conversion', $purchaseRef, 'First period after trial ' . $trial['public_id']);
+        self::recordPayment((int) $lic['id'], $adminId, 'conversion', $purchaseRef, 'First period after trial ' . $trial['public_id'], $months);
 
         return [Db::one('SELECT * FROM licenses WHERE id = ?', [(int) $lic['id']]), $key];
     }
