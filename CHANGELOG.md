@@ -2,6 +2,15 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.3.0] — 2026-12-22
+
+### Added
+- **Tender Match Engine** (`geckox-tender`), a cloud product with the plans `starter`, `pro` and `business` and a 7-day trial (migration `2026_12_22_013_tender_product_and_plans`). It is an online tool on geckox.net: the customer signs in with the website account and no installation is activated.
+- Store API: a trial line may carry `"start_now": true`, so the trial of an online tool starts with the order. The license object of a server trial now carries `plan` and `hosting`.
+
+### Deploying
+- Upload `app/Store.php` and the new migration, then apply the database update.
+
 ## [2.2.0] — 2026-12-17
 
 ### Added

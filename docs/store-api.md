@@ -154,6 +154,7 @@ Call when an order is **paid**. Each line is delivered once: sending the same `o
 | `product` + `license` | device product (Excel, Desktop, Android): `lifetime`, `term:N` (**any N from 1 to 120 months**, e.g. 3, 6, 8, 12, 24; starts at first activation), `trial:MINUTES` (must be enabled on the product) |
 | `product` + `plan` (+ `months`, `hosting`) | subscription for a server product; `months` defaults to the plan's billing period; `hosting` = `cloud` / `self_hosted` for products offered both ways |
 | `product` + `plan` + `"trial": true` | server trial with the plan's trial days |
+| `product` + `plan` + `"trial": true` + `"start_now": true` | the same, but the trial starts with the order instead of at the first activation. For online tools the customer only opens in the browser (such as `geckox-tender`), which never activate an installation. `expires_at` is set in the answer |
 | `renew` + `months` | extend a license the same customer already has: fixed-period any 1–120 months, added to the current end (or from today if it already ended, which also re-activates it); subscription any 1–60, default plan period |
 | `product` + `license` + `"extend_existing": true` | **same package bought again**: `term:N` adds N months to the customer's newest running or ended fixed-period license of that product; `lifetime` turns that license into a lifetime one. Status `renewed`, same key. If they have none, a new license is issued as usual |
 | `product` + `license: "renew:N"` | the same as `term:N` with `extend_existing` |
