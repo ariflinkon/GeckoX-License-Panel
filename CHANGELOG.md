@@ -2,6 +2,18 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.4.0] — 2026-12-22
+
+### Added
+- **GeckoX Site Log** (`geckox-sitelog`, keys `GXSL`), a cloud product with the plans `starter`, `pro` and `business`; a 7-day trial on `pro` only (migration `2026_12_22_014_sitelog_product_and_plans`). Its limits and options have their own fields in Plans; `platforms` is in the JSON box.
+- Store API: `POST /licenses/{id}/devices` and `POST /licenses/{id}/devices/{device}/sign-out`, for the phone and desktop apps of an online tool. Phones and computers are counted against `max_mobile_devices` and `max_desktop_devices` of the plan.
+- The license object carries `plan.entitlements`, for subscriptions and server trials, and `platform` on each device. Every existing field is unchanged.
+- The subscription page shows the platform of each device.
+- `tests/sitelog_check.php`.
+
+### Deploying
+- Take a database backup. Upload `app/Store.php`, `app/AdminV2.php` and the new migration, then apply the database update (one new nullable column, `devices.platform`, and new rows). `/api/v1` and `/api/v2` are unchanged.
+
 ## [2.3.0] — 2026-12-22
 
 ### Added

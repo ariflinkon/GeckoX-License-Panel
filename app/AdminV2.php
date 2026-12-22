@@ -49,12 +49,16 @@ final class AdminV2
     private const LIMIT_FIELDS = [
         'geckox-jobwork' => ['max_active_work_orders' => 'Active work orders', 'max_users' => 'Users', 'max_buyers' => 'Buyers'],
         'geckox-grocery' => ['max_branches' => 'Branches', 'max_users' => 'Users', 'max_products' => 'Products', 'max_tenants' => 'Businesses (1 = single business)'],
+        'geckox-sitelog' => ['max_users' => 'Users', 'max_projects' => 'Active projects', 'ai_logs_month' => 'AI logs per month', 'voice_minutes_month' => 'Voice minutes per month',
+            'max_photos_per_log' => 'Photos per log', 'storage_gb' => 'Storage (GB)', 'max_mobile_devices' => 'Phones (Android and iOS)', 'max_desktop_devices' => 'Computers (Windows and macOS)',
+            'trial_ai_logs' => 'AI logs in the whole trial', 'trial_voice_minutes' => 'Voice minutes in the whole trial'],
     ];
 
     /** Yes/no entitlements shown as selects, per product code. */
     private const FLAG_FIELDS = [
         'geckox-jobwork' => ['custom_print_templates' => 'Custom print templates'],
         'geckox-grocery' => ['offline_pos' => 'Offline POS'],
+        'geckox-sitelog' => ['hide_geckox_mark' => 'Hide the GeckoX mark on reports', 'summary_reports' => 'Weekly and monthly summary reports'],
     ];
 
     /** @return array{0: array<string, string>, 1: array<string, string>} limit fields and flag fields for a product */
@@ -468,11 +472,11 @@ final class AdminV2
             $usageText = $usage ? implode(' · ', array_map(fn ($k, $v) => str_replace('_', ' ', $k) . ' ' . $v, array_keys($usage), $usage)) : '—';
             $release = $d['status'] === 'active' && Auth::can($u, 'devices.reset')
                 ? V::form('/admin/devices/deactivate', '<input type="hidden" name="id" value="' . (int) $d['id'] . '"><input class="gx-input !w-40 !py-1 text-xs" name="reason" placeholder="Reason" required>' . V::button('Release', 'secondary'), 'flex items-center gap-2') : '';
-            return [V::e((string) $d['domain'] ?: $d['device_name']), '<code class="gx-code">' . V::e($d['device_id']) . '</code>', V::badge($d['status']),
+            return [V::e((string) $d['domain'] ?: $d['device_name']), V::e(Store::PLATFORMS[$d['platform'] ?? ''] ?? '—'), '<code class="gx-code">' . V::e($d['device_id']) . '</code>', V::badge($d['status']),
                 V::e(trim($d['app_version'] . ' · PHP ' . $d['php_version'] . ' · ' . $d['framework_version'], ' ·')), V::e($usageText),
                 V::e(Util::dt((int) $d['registered_at'])), V::e(Util::dt((int) $d['last_verified_at'])), $release];
         }, Db::all('SELECT * FROM devices WHERE license_id = ? ORDER BY status, last_verified_at DESC', [(int) $l['id']]));
-        $installs = V::card(V::table(['Domain', 'Installation ID', 'Status', 'Versions', 'Usage', 'Activated', 'Last seen', ''], $devs, 'Not activated anywhere yet.'), 'Installations');
+        $installs = V::card(V::table(['Domain / device', 'Platform', 'ID', 'Status', 'Versions', 'Usage', 'Activated', 'Last seen', ''], $devs, 'Not activated anywhere yet.'), 'Installations');
 
         $actions = [];
         if (Auth::can($u, 'licenses.status')) {

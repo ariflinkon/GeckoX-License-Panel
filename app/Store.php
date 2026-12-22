@@ -13,6 +13,8 @@
  *   POST /api/store/v1/orders/{order_id}/reverse                refund or cancellation
  *   GET  /api/store/v1/licenses/{public_id}?customer=ID         one license (portal detail page)
  *   POST /api/store/v1/licenses/{public_id}/reset-key           customer lost the key: issue a new one, old one stops
+ *   POST /api/store/v1/licenses/{public_id}/devices                a phone or desktop app takes a slot of the plan
+ *   POST /api/store/v1/licenses/{public_id}/devices/{id}/sign-out  the app signed out by itself: slot free, not counted as a release
  *   POST /api/store/v1/licenses/{public_id}/devices/{id}/release   customer frees a device slot (limited per 30 days)
  *
  * Every request is signed with an API key created in Admin → System → geckox.net Store API:
@@ -37,6 +39,10 @@ final class Store
     private const SKEW = 300;
     private const MAX_BODY = 131072;
     private const KEEP_KEYS_DAYS = 30;
+    /** Platforms an app of an online tool can register from. */
+    public const PLATFORMS = ['android' => 'Android', 'ios' => 'iOS', 'windows' => 'Windows', 'macos' => 'macOS'];
+    /** Entitlement that limits a group of platforms, counted together. */
+    private const DEVICE_GROUPS = ['max_mobile_devices' => ['android', 'ios'], 'max_desktop_devices' => ['windows', 'macos']];
     /** Webhook retry delays in seconds after attempt 1, 2, 3… */
     private const BACKOFF = [60, 300, 900, 3600, 10800, 21600, 43200, 86400];
 
@@ -109,6 +115,8 @@ final class Store
                 $method === 'POST' && count($seg) === 3 && $seg[0] === 'orders' && $seg[2] === 'reverse' => self::reverse($seg[1], $in),
                 $method === 'GET' && count($seg) === 2 && $seg[0] === 'licenses' => ['license' => self::licenseOut(self::ownedLicense($seg[1], Http::get('customer')), true)],
                 $method === 'POST' && count($seg) === 3 && $seg[0] === 'licenses' && $seg[2] === 'reset-key' => self::resetKey($seg[1], $in),
+                $method === 'POST' && count($seg) === 3 && $seg[0] === 'licenses' && $seg[2] === 'devices' => self::registerDevice($seg[1], $in),
+                $method === 'POST' && count($seg) === 5 && $seg[0] === 'licenses' && $seg[2] === 'devices' && $seg[4] === 'sign-out' => self::signOutDevice($seg[1], (int) $seg[3], $in),
                 $method === 'POST' && count($seg) === 5 && $seg[0] === 'licenses' && $seg[2] === 'devices' && $seg[4] === 'release' => self::releaseDevice($seg[1], (int) $seg[3], $in),
                 default => throw new ApiError('NOT_FOUND', 'Unknown endpoint.', 404),
             };
@@ -420,8 +428,8 @@ final class Store
             $out['expires_at'] = (int) $l['trial_expires_at'] ?: null;
             $out['trial_minutes'] = (int) $l['trial_minutes'];
             if (!empty($l['plan_id'])) {                                       // a server trial runs with the limits of one plan
-                $plan = Db::one('SELECT code, name FROM plans WHERE id = ?', [(int) $l['plan_id']]);
-                $out['plan'] = $plan ? ['code' => $plan['code'], 'name' => $plan['name']] : null;
+                $plan = Db::one('SELECT code, name, entitlements FROM plans WHERE id = ?', [(int) $l['plan_id']]);
+                $out['plan'] = self::planOut($plan);
                 $out['hosting'] = $l['hosting'] ?? null;
             }
         } elseif ($l['type'] === 'term') {
@@ -429,8 +437,8 @@ final class Store
             $out['term_months'] = (int) $l['term_months'];
         } elseif ($l['type'] === 'subscription') {
             $cur = Subscriptions::current((int) $l['id']);
-            $plan = !empty($l['plan_id']) ? Db::one('SELECT code, name FROM plans WHERE id = ?', [(int) $l['plan_id']]) : null;
-            $out['plan'] = $plan ? ['code' => $plan['code'], 'name' => $plan['name']] : null;
+            $plan = !empty($l['plan_id']) ? Db::one('SELECT code, name, entitlements FROM plans WHERE id = ?', [(int) $l['plan_id']]) : null;
+            $out['plan'] = self::planOut($plan);
             $out['expires_at'] = $cur ? (int) $cur['period_end'] : null;
             $out['grace_until'] = $cur ? (int) $cur['grace_until'] : null;
             $out['hosting'] = $l['hosting'] ?? null;
@@ -441,6 +449,7 @@ final class Store
             $out['devices'] = array_map(fn ($d) => [
                 'id' => (int) $d['id'], 'name' => $d['device_name'] ?: ($d['domain'] ?? null), 'app_version' => $d['app_version'],
                 'status' => $d['status'], 'registered_at' => (int) $d['registered_at'], 'last_seen_at' => (int) $d['last_verified_at'],
+                'platform' => $d['platform'] ?? null,
             ], Db::all('SELECT * FROM devices WHERE license_id = ? ORDER BY status, id DESC LIMIT 50', [(int) $l['id']]));
             $out['active_devices'] = count(array_filter($out['devices'], fn ($d) => $d['status'] === 'active'));
         }
@@ -460,6 +469,127 @@ final class Store
         $key = LicenseService::replaceKey((int) $l['id'], 0, 'Customer asked for a new key on geckox.net');
 
         return ['license' => self::licenseOut(Db::one('SELECT * FROM licenses WHERE id = ?', [(int) $l['id']])), 'key' => $key];
+    }
+
+    /** The plan of a license, with what it allows. An empty list of limits stays an object in JSON. */
+    private static function planOut(?array $plan): ?array
+    {
+        return $plan ? ['code' => $plan['code'], 'name' => $plan['name'], 'entitlements' => json_decode((string) $plan['entitlements'], true) ?: new \stdClass()] : null;
+    }
+
+    /**
+     * A phone or desktop app of an online tool takes a slot. The plan decides: `platforms` lists where it may run, and
+     * phones and computers have their own limits. The same key again keeps its slot, so a retry is safe.
+     */
+    private static function registerDevice(string $publicId, array $in): array
+    {
+        $lic = self::ownedLicense($publicId, (string) ($in['customer'] ?? ''));
+        if (in_array('2026_12_22_014_sitelog_product_and_plans', Migrator::pending(), true)) {
+            throw new ApiError('NOT_CONFIGURED', 'Run Admin → Database Updates before apps can register.', 503);
+        }
+        $platform = (string) ($in['platform'] ?? '');
+        if (!isset(self::PLATFORMS[$platform])) {
+            throw new ApiError('VALIDATION', 'platform must be one of: ' . implode(', ', array_keys(self::PLATFORMS)) . '.');
+        }
+        $pub = Crypto::b64uDecode((string) ($in['public_key'] ?? ''));
+        if ($pub === false || strlen($pub) !== 64 || openssl_pkey_get_public(Crypto::publicPemFromRaw($pub)) === false) {
+            throw new ApiError('VALIDATION', 'public_key must be a P-256 public key (base64url of X and Y).');
+        }
+        $deviceId = Crypto::deviceIdFromKey($pub);
+        if (!hash_equals($deviceId, strtoupper((string) ($in['device_id'] ?? '')))) {
+            throw new ApiError('VALIDATION', 'device_id does not belong to this public_key.');
+        }
+        $clean = fn (string $k, int $max) => mb_substr(trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string) ($in[$k] ?? '')) ?? ''), 0, $max);
+
+        $id = Db::tx(function () use ($lic, $platform, $pub, $deviceId, $clean): int {
+            $lic = Db::lockRow('licenses', (int) $lic['id']);                    // two apps can never take the last slot together
+            self::assertRunning($lic);
+            $plan = !empty($lic['plan_id']) ? Db::one('SELECT * FROM plans WHERE id = ?', [(int) $lic['plan_id']]) : null;
+            $ent = $plan ? (json_decode((string) $plan['entitlements'], true) ?: []) : [];
+            if (!in_array($platform, (array) ($ent['platforms'] ?? []), true)) {
+                throw new ApiError('PLATFORM_NOT_ALLOWED', 'This plan does not include the ' . self::PLATFORMS[$platform] . ' app.', 403, ['platform' => $platform]);
+            }
+            $now = Util::now();
+            $seen = ['device_name' => $clean('name', 120) ?: self::PLATFORMS[$platform], 'app_version' => $clean('app_version', 20), 'last_verified_at' => $now];
+            $row = Db::one('SELECT * FROM devices WHERE license_id = ? AND device_id = ?', [(int) $lic['id'], $deviceId]);
+            if ($row && $row['status'] === 'active') {
+                if ($row['platform'] !== $platform) {
+                    throw new ApiError('VALIDATION', 'This device is registered with another platform.');
+                }
+                Db::update('devices', $seen, 'id = ?', [(int) $row['id']]);
+
+                return (int) $row['id'];
+            }
+
+            $other = Db::one('SELECT d.id, d.license_id, l.customer_id FROM devices d JOIN licenses l ON l.id = d.license_id WHERE d.product_id = ? AND d.active_slot = ?', [(int) $lic['product_id'], $deviceId]);
+            if ($other && (int) $other['customer_id'] !== (int) $lic['customer_id']) {
+                throw new ApiError('CONFLICT', 'This device key is in use on another license. The app must make a new key for this company.', 409);
+            }
+            $limitKey = in_array($platform, self::DEVICE_GROUPS['max_mobile_devices'], true) ? 'max_mobile_devices' : 'max_desktop_devices';
+            $group = self::DEVICE_GROUPS[$limitKey];
+            $limit = array_key_exists($limitKey, $ent) ? $ent[$limitKey] : 0;    // null = unlimited, missing = not allowed
+            $used = (int) Db::val("SELECT COUNT(*) FROM devices WHERE license_id = ? AND status = 'active' AND platform IN (?, ?)", [(int) $lic['id'], ...$group]);
+            if ($limit !== null && $used >= (int) $limit) {
+                throw new ApiError('DEVICE_LIMIT_REACHED', 'All ' . ($limitKey === 'max_mobile_devices' ? 'phone' : 'computer') . ' slots of this plan are in use.', 403,
+                    ['active_devices' => $used, 'max_devices' => (int) $limit, 'limit' => $limitKey]);
+            }
+            if ($other) {                                                        // the same customer's older license: the device moves
+                Db::update('devices', ['status' => 'deactivated', 'active_slot' => null, 'deactivated_at' => $now, 'deactivated_reason' => 'Moved to ' . $lic['public_id']], 'id = ?', [(int) $other['id']]);
+                Util::event('store', self::SOURCE, (int) $other['license_id'], (int) $lic['customer_id'], 'device.moved', ['to' => $lic['public_id']]);
+            }
+            $set = $seen + ['status' => 'active', 'active_slot' => $deviceId, 'public_key' => Crypto::b64u($pub), 'platform' => $platform,
+                'registered_at' => $now, 'deactivated_at' => 0, 'deactivated_reason' => null];
+            if ($row) {
+                Db::update('devices', $set, 'id = ?', [(int) $row['id']]);
+                $id = (int) $row['id'];
+            } else {
+                $id = Db::insert('devices', $set + ['license_id' => (int) $lic['id'], 'product_id' => (int) $lic['product_id'], 'device_id' => $deviceId]);
+            }
+            if ((int) $lic['activated_at'] === 0) {
+                Db::update('licenses', ['activated_at' => $now, 'updated_at' => $now], 'id = ?', [(int) $lic['id']]);
+            }
+            Util::event('store', self::SOURCE, (int) $lic['id'], (int) $lic['customer_id'], 'device.activated',
+                ['device_name' => $seen['device_name'], 'platform' => $platform, 'app_version' => $seen['app_version'], 'via' => 'store']);
+
+            return $id;
+        });
+
+        return ['device' => ['id' => $id, 'device_id' => $deviceId, 'platform' => $platform, 'status' => 'active'],
+            'license' => self::licenseOut(Db::one('SELECT * FROM licenses WHERE id = ?', [(int) $lic['id']]), true)];
+    }
+
+    /** The license may take new devices now: running, or in the extra days after a paid period. */
+    private static function assertRunning(array $lic): void
+    {
+        if ($lic['status'] === 'suspended') {
+            throw new ApiError('LICENSE_SUSPENDED', 'This license is suspended. Contact GeckoX Technology support.', 403);
+        }
+        if ($lic['status'] === 'revoked') {
+            throw new ApiError('LICENSE_REVOKED', 'This license has been revoked. Contact GeckoX Technology support.', 403);
+        }
+        $end = match ($lic['type']) {
+            'trial' => (int) $lic['trial_expires_at'],
+            'subscription' => (int) (Subscriptions::current((int) $lic['id'])['grace_until'] ?? 0),
+            default => 0,                                                        // device licenses use the device API
+        };
+        if ($lic['status'] !== 'active' || $end <= Util::now()) {
+            throw new ApiError('LICENSE_EXPIRED', 'This license has ended.', 403, ['expires_at' => $end ?: null]);
+        }
+    }
+
+    /** The app signed out by itself. Works on any license, and twice, and does not count as a release by the customer. */
+    private static function signOutDevice(string $publicId, int $deviceRowId, array $in): array
+    {
+        $l = self::ownedLicense($publicId, (string) ($in['customer'] ?? ''));
+        $d = Db::one('SELECT * FROM devices WHERE id = ? AND license_id = ?', [$deviceRowId, (int) $l['id']])
+            ?? throw new ApiError('NOT_FOUND', 'No device with that id on this license.', 404);
+        $freed = Db::update('devices', ['status' => 'deactivated', 'active_slot' => null, 'deactivated_at' => Util::now(), 'deactivated_reason' => 'Signed out in the app'],
+            "id = ? AND status = 'active'", [$deviceRowId]);
+        if ($freed === 1) {
+            Util::event('store', self::SOURCE, (int) $l['id'], (int) $l['customer_id'], 'device.deactivated', ['device_name' => $d['device_name'], 'by' => 'app']);
+        }
+
+        return ['license' => self::licenseOut(Db::one('SELECT * FROM licenses WHERE id = ?', [(int) $l['id']]), true)];
     }
 
     private static function releaseDevice(string $publicId, int $deviceRowId, array $in): array

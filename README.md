@@ -9,7 +9,7 @@ Live at **https://license.geckox.net**.
   trial conversions, with CSV), devices, reset requests, activation and verification logs, security log, admin users with roles,
   two-step sign-in, global search.
 - APIs: device licensing (`/api/v1`, see `docs/license-api-contract.md`), server installations (`/api/v2`), the **geckox.net store**
-  (`/api/store/v1`, see `docs/store-api.md`; orders, renewals, trial upgrades and expiry-reminder webhooks) and the
+  (`/api/store/v1`, see `docs/store-api.md`; orders, renewals, trial upgrades, app devices of online tools and expiry-reminder webhooks) and the
   **Google Drive backup broker** for workbooks (`/api/v1/backup/gdrive/*`, see `docs/gdrive-backup-api.md`).
   The panel sells only through geckox.net; the old WooCommerce connection was removed in 2.2.0.
 
@@ -21,7 +21,7 @@ Live at **https://license.geckox.net**.
 | `public/` | `index.php` (single entry point), `assets/` (CSS, JS, fonts) |
 | `app/` | application code (`View.php` layout and components, `Admin*.php` screens, `Store.php` store API, …) |
 | `database/` | `schema.sql` for a fresh install, `migrations/` for updates (applied from Admin → Database Updates) |
-| `tests/` | dev-only checks, not reachable from the web (`php tests/store_check.php`, `php tests/gdrive_broker_check.php`) |
+| `tests/` | dev-only checks, not reachable from the web (`php tests/store_check.php`, `php tests/gdrive_broker_check.php`, `php tests/sitelog_check.php`) |
 | `bin/` | `install.php`, `migrate.php`, `cron.php`, `keys.php`, `restore.php` (CLI) |
 | `config/` | `config.php` (**server only, never committed**: DB password and the pepper) |
 | `storage/` | `keys/` signing key (**server only, never committed**), `backups/`, `logs/` |
