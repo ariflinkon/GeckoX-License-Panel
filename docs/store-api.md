@@ -204,6 +204,29 @@ All of these check that the license belongs to the customer.
 | `GET /api/store/v1/licenses/{license_id}?customer={external_id}` | one license with devices |
 | `POST /api/store/v1/licenses/{license_id}/reset-key` `{"customer":"1042"}` | issues a new key (old one stops at the app's next online check), returns `key`; max 3 per day |
 | `POST /api/store/v1/licenses/{license_id}/devices/{device_id}/release` `{"customer":"1042"}` | frees a device slot so the customer can activate a new computer/phone; limited per 30 days (panel setting, default 2), answer includes `releases_left` |
+| `POST /api/store/v1/licenses/{license_id}/devices` | a phone or desktop app of an online tool takes a slot (6.1) |
+| `POST /api/store/v1/licenses/{license_id}/devices/{device_id}/sign-out` `{"customer":"1042"}` | the app signed out by itself: the slot is free again. Does not count toward the 30-day release limit, works on a stopped license, and is safe to repeat |
+
+### 6.1 Apps of an online tool (from 2.4.0)
+
+For subscriptions whose plan lists `platforms`, such as `geckox-sitelog`:
+
+```json
+{ "customer": "1042", "device_id": "7RS9P96GE8XPJVZ7XM5J8N13XB", "public_key": "base64url(X||Y), P-256",
+  "platform": "android", "name": "Samsung A15", "app_version": "1.0.0" }
+```
+
+`platform` is `android`, `ios`, `windows` or `macos`. `device_id` must be the one made from `public_key` (base32 of its SHA-256, 26 characters).
+The same device again keeps its slot, so a retry is safe. Answer: `{ "device": { "id": 31, "device_id": "…", "platform": "android", "status": "active" }, "license": { … } }`.
+
+| Refusal | When |
+|---|---|
+| `403 PLATFORM_NOT_ALLOWED` | the platform is not in the plan's `platforms` |
+| `403 DEVICE_LIMIT_REACHED` | `android` + `ios` have used `max_mobile_devices`, or `windows` + `macos` have used `max_desktop_devices`. With `active_devices`, `max_devices` and `limit`. `null` = unlimited, a missing key = none |
+| `403 LICENSE_SUSPENDED`, `LICENSE_REVOKED`, `LICENSE_EXPIRED` | the license may take no devices (the extra days after a paid period still may) |
+| `409 CONFLICT` | the key is active on another customer's license. The app makes one key per company |
+
+`max_devices` in the license object does not apply to these apps.
 
 ## 7. License object
 
@@ -212,13 +235,14 @@ All of these check that the license belongs to the customer.
   "type": "term", "period": "1 year", "status": "active", "key_hint": "553M",
   "max_devices": 3, "active_devices": 1, "created_at": 1795990000, "activated_at": 1795990100,
   "expires_at": 1827526100, "term_months": 12, "download_url": "https://…",
-  "plan": { "code": "starter", "name": "Starter" }, "grace_until": 1828130900, "hosting": "cloud",
-  "devices": [ { "id": 31, "name": "DESKTOP-7QK", "app_version": "1.0.0", "status": "active", "registered_at": 1795990100, "last_seen_at": 1796000000 } ] }
+  "plan": { "code": "starter", "name": "Starter", "entitlements": { "max_branches": 1 } }, "grace_until": 1828130900, "hosting": "cloud",
+  "devices": [ { "id": 31, "name": "DESKTOP-7QK", "app_version": "1.0.0", "status": "active", "registered_at": 1795990100, "last_seen_at": 1796000000, "platform": null } ] }
 ```
 
 `type`: `lifetime`, `term`, `trial`, `subscription`. `status`: `active`, `suspended`, `revoked`, `expired`, `converted`.
 `expires_at` is `null` for lifetime licenses and for fixed-period licenses not activated yet (the period starts at first activation).
-`plan`, `grace_until`, `hosting` only for subscriptions. Times are Unix seconds (UTC). The full key is never part of a license object.
+`plan` and `hosting` only for subscriptions and server trials, `grace_until` only for subscriptions. `plan.entitlements` (2.4.0) is what the plan allows now.
+`platform` of a device is set for apps of an online tool and `null` for everything else. Times are Unix seconds (UTC). The full key is never part of a license object.
 
 ## 8. Webhooks (panel → website)
 

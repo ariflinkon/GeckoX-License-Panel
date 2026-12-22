@@ -1,0 +1,46 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mariadb: ['10.11', '11']
+    name: Checks, MariaDB ${{ matrix.mariadb }}
+    services:
+      mariadb:
+        image: mariadb:${{ matrix.mariadb }}
+        env:
+          MARIADB_ROOT_PASSWORD: test
+          MARIADB_DATABASE: panel_test
+        ports: ['3306:3306']
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.3'
+          extensions: curl, mbstring, openssl, pdo_mysql, pdo_sqlite, sodium
+          coverage: none
+      - run: php tests/store_check.php
+      - run: php tests/gdrive_broker_check.php
+      - run: php tests/sitelog_check.php
+      - run: php tests/migrations_check.php
+      - name: Migrations on MariaDB
+        run: php tests/migrations_check.php
+        env:
+          GX_DSN: mysql:host=127.0.0.1;port=3306;dbname=panel_test;charset=utf8mb4
+          GX_DB_USER: root
+          GX_DB_PASS: test
