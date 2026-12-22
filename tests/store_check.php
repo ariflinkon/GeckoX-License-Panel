@@ -315,6 +315,16 @@ $r = $get('/admin/reports?tab=conversions&from=2020-01-01&to=2099-12-31&product_
 $check('Conversions report with a date range and product filter shows the upgrade', $fine($r) && str_contains($r['body'], $T));
 $r = $get('/admin/conversions');
 $check('old Reports address redirects to the conversions tab', in_array($r['status'], [302, 303], true) && str_contains($r['head'], 'tab=conversions'));
+
+// ---------------------------------------------------------------- online tool: trial starts with the order
+$toolCust = ['external_id' => '4005', 'name' => 'Tender Owner', 'email' => 'tender@example.com'];
+$it = $order('1210', $toolCust, [['line_id' => '1', 'product' => 'geckox-tender', 'plan' => 'pro', 'trial' => true, 'hosting' => 'cloud', 'start_now' => true]])['json']['items'][0] ?? [];
+$check('tool trial starts with the order and ends in 7 days', ($it['status'] ?? '') === 'issued' && abs(($it['license']['expires_at'] ?? 0) - time() - 7 * 86400) < 60 && ($it['license']['plan']['code'] ?? '') === 'pro', $it);
+$again = $order('1211', $toolCust, [['line_id' => '1', 'product' => 'geckox-tender', 'plan' => 'starter', 'trial' => true, 'start_now' => true]])['json']['items'][0] ?? [];
+$check('one tool trial per customer', ($again['status'] ?? '') === 'refused', $again);
+$paid = $order('1212', $toolCust, [['line_id' => '1', 'product' => 'geckox-tender', 'plan' => 'starter', 'months' => 6, 'convert_trial' => $it['license']['license_id'] ?? '']])['json']['items'][0] ?? [];
+$check('tool trial becomes a 6-month subscription', ($paid['status'] ?? '') === 'issued' && ($paid['license']['type'] ?? '') === 'subscription' && ($paid['license']['expires_at'] ?? 0) > time() + 170 * 86400, $paid);
+
 $i = $get('/admin/integrations');
 $check('Store API page: Delete offered for the unused key only, reminders settings shown', $fine($i) && str_contains($i['body'], 'Delete API key &quot;never used&quot;?')
     && !str_contains($i['body'], 'Delete API key &quot;geckox.net test&quot;?') && str_contains($i['body'], 'Expiry reminders: days before the end'));

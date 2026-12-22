@@ -419,6 +419,11 @@ final class Store
         if ($l['type'] === 'trial') {
             $out['expires_at'] = (int) $l['trial_expires_at'] ?: null;
             $out['trial_minutes'] = (int) $l['trial_minutes'];
+            if (!empty($l['plan_id'])) {                                       // a server trial runs with the limits of one plan
+                $plan = Db::one('SELECT code, name FROM plans WHERE id = ?', [(int) $l['plan_id']]);
+                $out['plan'] = $plan ? ['code' => $plan['code'], 'name' => $plan['name']] : null;
+                $out['hosting'] = $l['hosting'] ?? null;
+            }
         } elseif ($l['type'] === 'term') {
             $out['expires_at'] = (int) $l['expires_at'] ?: null;            // null: the period starts at first activation
             $out['term_months'] = (int) $l['term_months'];
@@ -597,7 +602,9 @@ final class Store
                     }
                     throw $e;
                 }
-                Db::update('licenses', ['plan_id' => (int) $plan['id'], 'offline_days' => (int) $plan['offline_days'], 'trial_minutes' => (int) $plan['trial_days'] * 1440], 'id = ?', [(int) $lic['id']]);
+                Db::update('licenses', ['plan_id' => (int) $plan['id'], 'offline_days' => (int) $plan['offline_days'], 'trial_minutes' => (int) $plan['trial_days'] * 1440]
+                    // A tool the customer only opens in the browser never activates an installation, so its trial starts with the order.
+                    + (($it['start_now'] ?? false) === true ? ['activated_at' => Util::now(), 'trial_started_at' => Util::now(), 'trial_expires_at' => Util::now() + (int) $plan['trial_days'] * 86400] : []), 'id = ?', [(int) $lic['id']]);
                 $action = 'trial:' . $plan['code'];
             } elseif ($extend && ($cur = Db::one("SELECT * FROM licenses WHERE customer_id = ? AND product_id = ? AND type = 'subscription' AND status = 'active' ORDER BY id DESC LIMIT 1",
                 [$customerId, (int) $product['id']]))) {
