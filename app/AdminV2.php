@@ -53,6 +53,7 @@ final class AdminV2
             'max_photos_per_log' => 'Photos per log', 'storage_gb' => 'Storage (GB)', 'max_mobile_devices' => 'Phones (Android and iOS)', 'max_desktop_devices' => 'Computers (Windows and macOS)',
             'trial_ai_logs' => 'AI logs in the whole trial', 'trial_voice_minutes' => 'Voice minutes in the whole trial'],
         'geckox-estimate' => ['max_projects' => 'Saved estimates'],
+        'geckox-travel' => ['max_users' => 'Users', 'max_batches' => 'Batches that are not closed yet', 'storage_gb' => 'Storage (GB)', 'messages_month' => 'Messages per month'],
     ];
 
     /** Yes/no entitlements shown as selects, per product code. */
