@@ -138,7 +138,7 @@ $again = static function () use ($new): void {
         Db::q('DELETE FROM schema_migrations WHERE version = ?', [$version]);
     }
 };
-$expect = ['plans' => 6, 'products' => 2];                         // GeckoX Site Log and Construction Estimate Pack
+$expect = ['plans' => 9, 'products' => 3];                         // Site Log, Construction Estimate Pack and Landlord & Rent Manager
 foreach (['first', 'second'] as $time) {
     $again();
     $ran = Migrator::run();
