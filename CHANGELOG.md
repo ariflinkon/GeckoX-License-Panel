@@ -2,6 +2,15 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.6.0] — 2026-12-23
+
+### Added
+- **GeckoX Landlord & Rent Manager** (`geckox-rent`, keys `GXLR`), a cloud product with the plans `starter`, `pro` and `business`; a 14-day trial on `pro` only (migration `2026_12_23_016_rent_product_and_plans`). Its limits and options have their own fields in Plans.
+- `tests/rent_check.php`, which also runs on GitHub.
+
+### Deploying
+- Take a database backup. Upload `app/AdminV2.php` and the new migration, then apply the database update (new rows only).
+
 ## [2.5.0] — 2026-12-23
 
 ### Added
