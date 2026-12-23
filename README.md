@@ -21,7 +21,7 @@ Live at **https://license.geckox.net**.
 | `public/` | `index.php` (single entry point), `assets/` (CSS, JS, fonts) |
 | `app/` | application code (`View.php` layout and components, `Admin*.php` screens, `Store.php` store API, …) |
 | `database/` | `schema.sql` for a fresh install, `migrations/` for updates (applied from Admin → Database Updates) |
-| `tests/` | dev-only checks, not reachable from the web (`php tests/store_check.php`, `php tests/gdrive_broker_check.php`, `php tests/sitelog_check.php`, `php tests/rent_check.php`, `php tests/migrations_check.php`) |
+| `tests/` | dev-only checks, not reachable from the web (`php tests/store_check.php`, `php tests/gdrive_broker_check.php`, `php tests/sitelog_check.php`, `php tests/rent_check.php`, `php tests/jewel_check.php`, `php tests/migrations_check.php`) |
 | `bin/` | `install.php`, `migrate.php`, `cron.php`, `keys.php`, `restore.php` (CLI) |
 | `config/` | `config.php` (**server only, never committed**: DB password and the pepper) |
 | `storage/` | `keys/` signing key (**server only, never committed**), `backups/`, `logs/` |

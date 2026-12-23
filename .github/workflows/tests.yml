@@ -38,6 +38,7 @@ jobs:
       - run: php tests/gdrive_broker_check.php
       - run: php tests/sitelog_check.php
       - run: php tests/rent_check.php
+      - run: php tests/jewel_check.php
       - run: php tests/migrations_check.php
       - name: Migrations on MariaDB
         run: php tests/migrations_check.php
