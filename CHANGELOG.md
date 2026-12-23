@@ -2,6 +2,14 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.5.0] — 2026-12-23
+
+### Added
+- **Construction Estimate Pack** (`geckox-estimate`, keys `GXCE`), a cloud product with the plans `starter`, `pro` and `business`; a 7-day trial on `pro` only (migration `2026_12_23_015_estimate_product_and_plans`). Its limits have their own fields in Plans: saved estimates (blank = unlimited), own logo, client links.
+
+### Deploying
+- Take a database backup. Upload `app/AdminV2.php` and the new migration, then apply the database update (new rows only).
+
 ## [2.4.0] — 2026-12-22
 
 ### Added

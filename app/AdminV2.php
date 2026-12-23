@@ -52,6 +52,7 @@ final class AdminV2
         'geckox-sitelog' => ['max_users' => 'Users', 'max_projects' => 'Active projects', 'ai_logs_month' => 'AI logs per month', 'voice_minutes_month' => 'Voice minutes per month',
             'max_photos_per_log' => 'Photos per log', 'storage_gb' => 'Storage (GB)', 'max_mobile_devices' => 'Phones (Android and iOS)', 'max_desktop_devices' => 'Computers (Windows and macOS)',
             'trial_ai_logs' => 'AI logs in the whole trial', 'trial_voice_minutes' => 'Voice minutes in the whole trial'],
+        'geckox-estimate' => ['max_projects' => 'Saved estimates'],
     ];
 
     /** Yes/no entitlements shown as selects, per product code. */
@@ -59,6 +60,7 @@ final class AdminV2
         'geckox-jobwork' => ['custom_print_templates' => 'Custom print templates'],
         'geckox-grocery' => ['offline_pos' => 'Offline POS'],
         'geckox-sitelog' => ['hide_geckox_mark' => 'Hide the GeckoX mark on reports', 'summary_reports' => 'Weekly and monthly summary reports'],
+        'geckox-estimate' => ['own_brand' => 'Own logo and no GeckoX mark on quotations', 'client_links' => 'Quotation links for clients'],
     ];
 
     /** @return array{0: array<string, string>, 1: array<string, string>} limit fields and flag fields for a product */
