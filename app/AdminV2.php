@@ -57,6 +57,7 @@ final class AdminV2
             'channel_messages_month' => 'Messages through GeckoX per month', 'assist_reads_month' => 'Assistant readings per month'],
         'geckox-jewel' => ['max_items' => 'Tagged pieces in stock', 'max_staff' => 'Staff', 'max_branches' => 'Branches', 'storage_gb' => 'Storage (GB)',
             'channel_messages_month' => 'Messages through GeckoX per month', 'assist_reads_month' => 'Assistant readings per month'],
+        'geckox-travel' => ['max_users' => 'Users', 'max_batches' => 'Batches that are not closed yet', 'storage_gb' => 'Storage (GB)', 'messages_month' => 'Messages per month'],
     ];
 
     /** Yes/no entitlements shown as selects, per product code. */

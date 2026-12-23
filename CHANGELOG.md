@@ -2,6 +2,16 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.8.0] — 2026-12-24
+
+### Added
+- **GeckoX Travel** (`geckox-travel`, keys `GXTU`), software for travel, Hajj and Umrah agencies: a cloud product with the plans `starter`, `pro` and `business`; a 7-day trial on `pro` only (migration `2026_12_24_018_travel_product_and_plans`). Its limits have their own fields in Plans: users, batches that are not closed yet, storage and messages per month (blank = unlimited).
+- `tests/travel_check.php`, which also runs on GitHub.
+
+### Deploying
+- Take a database backup. Upload `app/AdminV2.php` and the new migration, then apply the database update (new rows only).
+- To take it back: archive the product in Products. Once a license was sold, do not delete the rows.
+
 ## [2.7.0] — 2026-12-23
 
 ### Added
