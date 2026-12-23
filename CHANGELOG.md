@@ -2,14 +2,33 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
-## [2.6.0] — 2026-12-24
+## [2.8.0] — 2026-12-24
 
 ### Added
-- **GeckoX Travel** (`geckox-travel`, keys `GXTU`), software for travel, Hajj and Umrah agencies: a cloud product with the plans `starter`, `pro` and `business`; a 7-day trial on `pro` only (migration `2026_12_24_016_travel_product_and_plans`). Its limits have their own fields in Plans: users, batches that are not closed yet, storage and messages per month (blank = unlimited).
+- **GeckoX Travel** (`geckox-travel`, keys `GXTU`), software for travel, Hajj and Umrah agencies: a cloud product with the plans `starter`, `pro` and `business`; a 7-day trial on `pro` only (migration `2026_12_24_018_travel_product_and_plans`). Its limits have their own fields in Plans: users, batches that are not closed yet, storage and messages per month (blank = unlimited).
+- `tests/travel_check.php`, which also runs on GitHub.
 
 ### Deploying
 - Take a database backup. Upload `app/AdminV2.php` and the new migration, then apply the database update (new rows only).
 - To take it back: archive the product in Products. Once a license was sold, do not delete the rows.
+
+## [2.7.0] — 2026-12-23
+
+### Added
+- **GeckoX Jewellery Shop Manager** (`geckox-jewel`, keys `GXJW`), a cloud product with the plans `starter`, `pro` and `business`; a 14-day trial on `pro` only (migration `2026_12_23_017_jewel_product_and_plans`). Its limits and options have their own fields in Plans. `pawn_ledger` and `saving_scheme` are off in every plan and stay off until a lawyer has given a written opinion.
+- `tests/jewel_check.php`, which also runs on GitHub.
+
+### Deploying
+- Take a database backup. Upload `app/AdminV2.php` and the new migration, then apply the database update (new rows only).
+
+## [2.6.0] — 2026-12-23
+
+### Added
+- **GeckoX Landlord & Rent Manager** (`geckox-rent`, keys `GXLR`), a cloud product with the plans `starter`, `pro` and `business`; a 14-day trial on `pro` only (migration `2026_12_23_016_rent_product_and_plans`). Its limits and options have their own fields in Plans.
+- `tests/rent_check.php`, which also runs on GitHub.
+
+### Deploying
+- Take a database backup. Upload `app/AdminV2.php` and the new migration, then apply the database update (new rows only).
 
 ## [2.5.0] — 2026-12-23
 
