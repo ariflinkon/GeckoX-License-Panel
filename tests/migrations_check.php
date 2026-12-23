@@ -138,7 +138,7 @@ $again = static function () use ($new): void {
         Db::q('DELETE FROM schema_migrations WHERE version = ?', [$version]);
     }
 };
-$expect = ['plans' => 3, 'products' => 1];
+$expect = ['plans' => 6, 'products' => 2];                         // GeckoX Site Log and Construction Estimate Pack
 foreach (['first', 'second'] as $time) {
     $again();
     $ran = Migrator::run();
@@ -146,7 +146,7 @@ foreach (['first', 'second'] as $time) {
     ksort($added);
     $check("$time run: the new migrations ran", $ran === $new, $ran);
     $check("$time run: no old row changed", $changed === [], $changed);
-    $check("$time run: only the product and its plans came in", $added === $expect, $added);
+    $check("$time run: only the products and their plans came in", $added === $expect, $added);
 }
 $check('a third run has nothing to do', Migrator::run() === []);
 $check('database: ' . ($sqlite ? 'SQLite ' . $pdo->query('SELECT sqlite_version()')->fetchColumn() : $pdo->query('SELECT VERSION()')->fetchColumn()), true);
