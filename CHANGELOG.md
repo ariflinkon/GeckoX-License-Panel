@@ -2,14 +2,24 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
-## [2.13.0] — 2026-12-25
+## [2.14.0] — 2026-12-25
 
 ### Added
-- **Farm** (`geckox-farm`, keys `GXFM`), software for poultry and dairy farms: a cloud product with three packages (`mobile`, `web`, `both`), each in the sizes `-s`, `-m` and `-l` (2,000 birds or 10 cattle, 10,000 or 50, 30,000 or 200), and `dealer` for companies; a 14-day trial of `both-m` and 7 extra days after the end (migration `2026_12_25_023_farm_product_and_plans`). `free`, a very small free step, is there but switched off. Its limits have their own fields in Plans; where a package runs is in `platforms`.
+- **Farm** (`geckox-farm`, keys `GXFM`), software for poultry and dairy farms: a cloud product with three packages (`mobile`, `web`, `both`), each in the sizes `-s`, `-m` and `-l` (2,000 birds or 10 cattle, 10,000 or 50, 30,000 or 200), and `dealer` for companies; a 14-day trial of `both-m` and 7 extra days after the end (migration `2026_12_25_024_farm_product_and_plans`). `free`, a very small free step, is there but switched off. Its limits have their own fields in Plans; where a package runs is in `platforms`.
 - `tests/farm_check.php`, which also runs on GitHub.
 
 ### Deploying
 - Take a database backup. Upload `app/AdminV2.php` and the new migration, then apply the database update (new rows only). Do this before geckox.net gets its update.
+- To take it back: archive the product in Products. Once a license was sold, do not delete the rows.
+
+## [2.13.0] — not released
+
+### Added
+- **Grocery & General Store POS** (`geckox-mudi`, keys `GXMD`): a cloud product with the plans `starter`, `business` and `enterprise`; a 14-day trial on `business` only and 7 extra days after the end (migration `2026_12_24_023_mudi_product_and_plans`). What a plan allows is edited in the POS itself. Grocery & Super Shop Pro is another product and stays as it is.
+- `tests/mudi_check.php`, which also runs on GitHub.
+
+### Deploying
+- Take a database backup. Upload the new migration, then apply the database update (new rows only).
 - To take it back: archive the product in Products. Once a license was sold, do not delete the rows.
 
 ## [2.12.0] — 2026-12-24

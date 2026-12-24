@@ -123,7 +123,7 @@ $check('birds and cattle of each size', array_map(fn ($c) => [$ents[$c]['max_bir
 $check('only a dealer looks after other farms', array_keys(array_filter($ents, fn ($e) => $e['dealer_panel'])) === ['dealer'] && $ents['dealer']['max_contract_farms'] > 0, $ents);
 $check('nothing about safety can be switched off', !array_intersect(array_keys($ents['mobile-s']), ['withdrawal', 'vaccines', 'signals', 'antibiotics', 'export', 'backup']));
 db()::q("UPDATE plans SET name = 'Edited' WHERE product_id = ? AND code = 'both-m'", [$pid]);
-$migration = require $root . '/database/migrations/2026_12_25_023_farm_product_and_plans.php';
+$migration = require $root . '/database/migrations/2026_12_25_024_farm_product_and_plans.php';
 $migration();
 $migration();
 $check('migration is safe to run again and keeps edits', db()::val("SELECT name FROM plans WHERE product_id = ? AND code = 'both-m'", [$pid]) === 'Edited'
