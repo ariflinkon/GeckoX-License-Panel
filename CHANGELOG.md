@@ -5,6 +5,8 @@ Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**
 ## [2.9.0] — not released
 
 ### Added
+- **Diagnostic & Clinic** (`geckox-diag`, keys `GXDC`), software for diagnostic centres, laboratories, chambers and small clinics: a cloud product with three packages (`chamber`, `diagnostic`, `both`), each in the sizes `-s`, `-m` and `-l` (1,000, 5,000 and 20,000 bills a month); a 14-day trial of `both-m` and 7 extra days after the end (migration `2026_12_24_020_diagnostic_product_and_plans`). Its limits and options have their own fields in Plans. Nothing about the safety of patients is an option here.
+- `tests/diagnostic_check.php`, which also runs on GitHub.
 - **Pharmacy Counter** (`geckox-pharmacy`, keys `GXPH`), software for pharmacies: a cloud product with the plans `starter`, `pro` and `chain`; a 7-day trial on `pro` only and 7 extra days after the end (migration `2026_12_24_019_pharmacy_product_and_plans`). Branches, counters, staff, wholesale, home delivery and central buying have their own fields in Plans (blank = unlimited).
 - `tests/pharmacy_check.php`, which also runs on GitHub.
 

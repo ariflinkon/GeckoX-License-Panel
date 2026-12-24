@@ -59,6 +59,7 @@ final class AdminV2
             'channel_messages_month' => 'Messages through GeckoX per month', 'assist_reads_month' => 'Assistant readings per month'],
         'geckox-travel' => ['max_users' => 'Users', 'max_batches' => 'Batches that are not closed yet', 'storage_gb' => 'Storage (GB)', 'messages_month' => 'Messages per month'],
         'geckox-pharmacy' => ['max_branches' => 'Branches', 'max_counters' => 'Counters', 'max_staff' => 'Staff'],
+        'geckox-diag' => ['bills_month' => 'Bills per month (going over never stops a counter)', 'max_branches' => 'Branches'],
     ];
 
     /** Yes/no entitlements shown as selects, per product code. */
@@ -71,6 +72,7 @@ final class AdminV2
         'geckox-jewel' => ['own_brand' => 'Own logo and no GeckoX mark', 'karigar' => 'Karigars, hallmarking and job cards', 'customer_page' => "Customer's private page and rate alert", 'wholesale' => 'Wholesale (two balances, approval, rate fixing)',
             'pawn_ledger' => 'Pledge ledger (legal lock, keep off)', 'saving_scheme' => 'Gold saving scheme (legal lock, keep off)'],
         'geckox-pharmacy' => ['wholesale' => 'Wholesale', 'delivery' => 'Home delivery', 'central_buying' => 'Central buying and comparing branches'],
+        'geckox-diag' => ['chamber' => "Doctors' chamber", 'lab' => 'Laboratory and imaging', 'clinic' => 'Clinic with beds', 'machines' => 'Connection to laboratory machines', 'auto_messages' => 'Messages that go by themselves', 'reading_ai' => 'Reading of papers by a service (off until one is connected)'],
     ];
 
     /** @return array{0: array<string, string>, 1: array<string, string>} limit fields and flag fields for a product */
