@@ -2,6 +2,17 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.12.0] — 2026-12-24
+
+### Added
+- **Factory Production & Wages** (`geckox-karkhana`, keys `GXKM`), a cloud product with a mobile app: fifteen plans, `mobile`, `cloud` or `both` for up to 15, 25, 50, 100 or 150 active workers; a 7-day trial on `both-25` only (migration `2026_12_24_022_karkhana_product_and_plans`). The worker limit has its own field in Plans.
+- Store API: the order line `{"change_plan": "LIC-…", "plan": "…"}` moves a running subscription to another plan of the same product and keeps the end date. Used when a customer pays the difference for a bigger package.
+- `tests/karkhana_check.php`, which also runs on GitHub.
+
+### Deploying
+- Take a database backup. Upload `app/AdminV2.php`, `app/Store.php` and the new migration, then apply the database update (new rows only). Do this before geckox.net gets its update.
+- To take it back: archive the product in Products. Once a license was sold, do not delete the rows.
+
 ## [2.11.0] — not released
 
 ### Added
