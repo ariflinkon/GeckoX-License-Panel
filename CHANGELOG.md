@@ -2,7 +2,7 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
-## [2.10.0] — not released
+## [2.12.0] — not released
 
 ### Added
 - **Grocery & General Store POS** (`geckox-mudi`, keys `GXMD`): a cloud product with the plans `starter`, `business` and `enterprise`; a 14-day trial on `business` only and 7 extra days after the end (migration `2026_12_24_022_mudi_product_and_plans`). What a plan allows is edited in the POS itself. Grocery & Super Shop Pro is another product and stays as it is.
@@ -10,6 +10,26 @@ Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**
 
 ### Deploying
 - Take a database backup. Upload the new migration, then apply the database update (new rows only).
+- To take it back: archive the product in Products. Once a license was sold, do not delete the rows.
+
+## [2.11.0] — not released
+
+### Added
+- **Diagnostic & Clinic** (`geckox-diag`, keys `GXDC`), software for diagnostic centres, laboratories, chambers and small clinics: a cloud product with three packages (`chamber`, `diagnostic`, `both`), each in the sizes `-s`, `-m` and `-l` (1,000, 5,000 and 20,000 bills a month); a 14-day trial of `both-m` and 7 extra days after the end (migration `2026_12_24_021_diagnostic_product_and_plans`). Its limits and options have their own fields in Plans. Nothing about the safety of patients is an option here.
+- `tests/diagnostic_check.php`, which also runs on GitHub.
+
+### Deploying
+- Take a database backup. Upload `app/AdminV2.php` and the new migration, then apply the database update (new rows only).
+- To take it back: archive the product in Products. Once a license was sold, do not delete the rows.
+
+## [2.10.0] — not released
+
+### Added
+- **Salon & Parlour** (`geckox-salon`, keys `GXSP`), software for salons and beauty parlours: a cloud product with the plans `starter`, `pro` and `business`; a 7-day trial on `pro` only (migration `2026_12_24_020_salon_product_and_plans`). Its limits have their own fields in Plans: staff, branches, storage, and bridal packages with home service (blank = unlimited).
+- `tests/salon_check.php`, which also runs on GitHub.
+
+### Deploying
+- Take a database backup. Upload `app/AdminV2.php` and the new migration, then apply the database update (new rows only).
 - To take it back: archive the product in Products. Once a license was sold, do not delete the rows.
 
 ## [2.9.0] — not released
