@@ -44,6 +44,11 @@ return static function (): void {
     }
     $plans['dealer'] = ['Dealer and company', ['max_contract_farms' => 100, 'dealer_panel' => true] + $limits(null, null) + ['platforms' => $both]];
     $plans['free'] = ['Free, very small', ['max_batches' => 1] + $limits(null, 3) + ['platforms' => $both]];
+    // Phones that may hold the farm at the same time, the owner's and those of the workers. A missing number would mean none.
+    $phones = ['s' => 3, 'm' => 8, 'l' => 20];
+    foreach ($plans as $code => $plan) {
+        $plans[$code][1]['max_mobile_devices'] = str_starts_with($code, 'web-') ? 0 : (match (true) { $code === 'dealer' => null, $code === 'free' => 2, default => $phones[substr($code, -1)] });
+    }
 
     $sort = 0;
     foreach ($plans as $code => [$name, $entitlements]) {
