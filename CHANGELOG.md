@@ -2,6 +2,16 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.9.0] — not released
+
+### Added
+- **Pharmacy Counter** (`geckox-pharmacy`, keys `GXPH`), software for pharmacies: a cloud product with the plans `starter`, `pro` and `chain`; a 7-day trial on `pro` only and 7 extra days after the end (migration `2026_12_24_019_pharmacy_product_and_plans`). Branches, counters, staff, wholesale, home delivery and central buying have their own fields in Plans (blank = unlimited).
+- `tests/pharmacy_check.php`, which also runs on GitHub.
+
+### Deploying
+- Take a database backup. Upload `app/AdminV2.php` and the new migration, then apply the database update (new rows only).
+- To take it back: archive the product in Products. Once a license was sold, do not delete the rows.
+
 ## [2.8.0] — 2026-12-24
 
 ### Added
