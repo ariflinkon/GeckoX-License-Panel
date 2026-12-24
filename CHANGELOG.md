@@ -2,17 +2,35 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.13.0] — 2026-12-25
+
+### Added
+- **Farm** (`geckox-farm`, keys `GXFM`), software for poultry and dairy farms: a cloud product with three packages (`mobile`, `web`, `both`), each in the sizes `-s`, `-m` and `-l` (2,000 birds or 10 cattle, 10,000 or 50, 30,000 or 200), and `dealer` for companies; a 14-day trial of `both-m` and 7 extra days after the end (migration `2026_12_25_023_farm_product_and_plans`). `free`, a very small free step, is there but switched off. Its limits have their own fields in Plans; where a package runs is in `platforms`.
+- `tests/farm_check.php`, which also runs on GitHub.
+
+### Deploying
+- Take a database backup. Upload `app/AdminV2.php` and the new migration, then apply the database update (new rows only). Do this before geckox.net gets its update.
+- To take it back: archive the product in Products. Once a license was sold, do not delete the rows.
+
+## [2.12.0] — 2026-12-24
+
+### Added
+- **Factory Production & Wages** (`geckox-karkhana`, keys `GXKM`), a cloud product with a mobile app: fifteen plans, `mobile`, `cloud` or `both` for up to 15, 25, 50, 100 or 150 active workers; a 7-day trial on `both-25` only (migration `2026_12_24_022_karkhana_product_and_plans`). The worker limit has its own field in Plans.
+- Store API: the order line `{"change_plan": "LIC-…", "plan": "…"}` moves a running subscription to another plan of the same product and keeps the end date. Used when a customer pays the difference for a bigger package.
+- `tests/karkhana_check.php`, which also runs on GitHub.
+
+### Deploying
+- Take a database backup. Upload `app/AdminV2.php`, `app/Store.php` and the new migration, then apply the database update (new rows only). Do this before geckox.net gets its update.
+- To take it back: archive the product in Products. Once a license was sold, do not delete the rows.
+
 ## [2.11.0] — not released
 
 ### Added
-- **Farm** (`geckox-farm`, keys `GXFM`), software for poultry and dairy farms: a cloud product with three packages (`mobile`, `web`, `both`), each in the sizes `-s`, `-m` and `-l` (2,000 birds or 10 cattle, 10,000 or 50, 30,000 or 200), and `dealer` for companies; a 14-day trial of `both-m` and 7 extra days after the end (migration `2026_12_25_022_farm_product_and_plans`). `free`, a very small free step, is there but switched off. Its limits have their own fields in Plans; where a package runs is in `platforms`.
-- Store API: an order line `change_plan` + `plan` switches a running subscription to another plan without adding time (`docs/store-api.md`).
-- `tests/farm_check.php`, which also runs on GitHub.
 - **Diagnostic & Clinic** (`geckox-diag`, keys `GXDC`), software for diagnostic centres, laboratories, chambers and small clinics: a cloud product with three packages (`chamber`, `diagnostic`, `both`), each in the sizes `-s`, `-m` and `-l` (1,000, 5,000 and 20,000 bills a month); a 14-day trial of `both-m` and 7 extra days after the end (migration `2026_12_24_021_diagnostic_product_and_plans`). Its limits and options have their own fields in Plans. Nothing about the safety of patients is an option here.
 - `tests/diagnostic_check.php`, which also runs on GitHub.
 
 ### Deploying
-- Take a database backup. Upload `app/AdminV2.php`, `app/Store.php` and the new migration, then apply the database update (new rows only).
+- Take a database backup. Upload `app/AdminV2.php` and the new migration, then apply the database update (new rows only).
 - To take it back: archive the product in Products. Once a license was sold, do not delete the rows.
 
 ## [2.10.0] — not released

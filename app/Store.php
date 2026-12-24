@@ -694,11 +694,11 @@ final class Store
                 ?? throw new ApiError('NOT_FOUND', 'License ' . $it['renew'] . ' does not belong to this customer.', 404);
             return self::renewExisting($lic, $months, $number, $ref);
         }
+        if (isset($it['change_plan'])) {                                          // another plan in the middle of a term: the end date stays
+            return self::changePlanLine($it, $customerId, $ref);
+        }
         if (isset($it['convert'])) {                                              // trial → paid, keeping the trial's devices
             return self::convertLine($it, $customerId, $number, $ref, $months);
-        }
-        if (isset($it['change_plan'])) {                                          // a bigger package for the days that are already paid
-            return self::changePlanLine($it, $customerId, $ref);
         }
         $extend = ($it['extend_existing'] ?? false) === true;                    // same product bought again: add the time to what they have
 
@@ -791,27 +791,24 @@ final class Store
         return ['action' => $spec['label'], 'status' => 'issued', 'license_id' => (int) $lic['id'], 'key_enc' => Crypto::seal($key, 'shop-key'), 'message' => null];
     }
 
-    /**
-     * {"change_plan":"LIC-…","plan":"both-m"}: another package for a running subscription. No period is added and no date moves;
-     * the shop has already charged the difference for the days that are left.
-     */
+    /** Add paid time to a license the customer already has (fixed-period: N months; subscription: a new period). */
+    /** {"change_plan":"LIC-…","plan":"both-50"}: the website has charged the difference; no time is added and no key is issued. */
     private static function changePlanLine(array $it, int $customerId, string $ref): array
     {
         $lic = Db::one('SELECT * FROM licenses WHERE public_id = ? AND customer_id = ?', [strtoupper(trim((string) $it['change_plan'])), $customerId])
             ?? throw new ApiError('NOT_FOUND', 'License ' . $it['change_plan'] . ' does not belong to this customer.', 404);
         if ($lic['type'] !== 'subscription' || $lic['status'] !== 'active') {
-            throw new ApiError('VALIDATION', 'Only a running subscription can change its package.');
+            throw new ApiError('VALIDATION', 'Only a running subscription can change its plan.');
         }
         $plan = Db::one("SELECT * FROM plans WHERE product_id = ? AND code = ? AND status = 'active'", [(int) $lic['product_id'], (string) ($it['plan'] ?? '')])
-            ?? throw new ApiError('VALIDATION', 'Unknown or inactive plan "' . ($it['plan'] ?? '') . '" for this license.');
+            ?? throw new ApiError('VALIDATION', 'Unknown or inactive plan "' . ($it['plan'] ?? '') . '".');
         if ((int) $lic['plan_id'] !== (int) $plan['id']) {
             Subscriptions::changePlan((int) $lic['id'], (int) $plan['id'], 0, $ref);
         }
 
-        return ['action' => substr('change:' . $plan['code'], 0, 20), 'status' => 'renewed', 'license_id' => (int) $lic['id'], 'message' => 'The package is now ' . $plan['name'] . '. Keep using the same key.'];
+        return ['action' => 'plan:' . $plan['code'], 'status' => 'renewed', 'license_id' => (int) $lic['id'], 'message' => null];
     }
 
-    /** Add paid time to a license the customer already has (fixed-period: N months; subscription: a new period). */
     private static function renewExisting(array $lic, ?int $months, string $number, string $ref): array
     {
         if ($lic['type'] === 'subscription') {
