@@ -148,6 +148,17 @@ $r = $store('GET', "/api/store/v1/licenses/$P?customer=71");
 $check('trial to paid gives a running license', $P !== '' && $P !== $T && ($r['json']['license']['plan']['code'] ?? '') === 'both-m', $r['json']);
 $check('another customer cannot read it', $code($store('GET', "/api/store/v1/licenses/$P?customer=73")) === 'NOT_FOUND');
 
+// ---------------------------------------------------------------- a bigger package in the middle of the term
+$small = $buy('72', 'mobile-s', '7020')['license'] ?? [];
+$change = static fn (string $customer, string $license, string $plan, string $orderId): array => $order($orderId, ['external_id' => $customer, 'name' => "Customer $customer", 'email' => "c$customer@example.com"],
+    [['line_id' => '1', 'change_plan' => $license, 'plan' => $plan]])['json']['items'][0] ?? [];
+$r = $change('72', $small['license_id'] ?? '', 'both-s', '7021');
+$check('the package changes at once and the end stays', ($r['status'] ?? '') === 'renewed' && ($r['license']['plan']['code'] ?? '') === 'both-s' && ($r['license']['license_id'] ?? '') === $small['license_id'] && $r['license']['expires_at'] === $small['expires_at'], $r);
+$again = $change('72', $small['license_id'], 'both-s', '7021');
+$check('the same order twice changes nothing more', ($again['license']['expires_at'] ?? 0) === $small['expires_at'], $again);
+$check('another customer cannot change it', ($change('73', $small['license_id'], 'both-m', '7022')['code'] ?? '') === 'NOT_FOUND');
+$check('a package that does not exist is refused', ($change('72', $small['license_id'], 'both-x', '7023')['code'] ?? '') === 'VALIDATION');
+
 // ---------------------------------------------------------------- admin screens
 $jar = "$tmp/cookies.txt";
 $page = $http('GET', "$base/admin/login", null, [], $jar);
