@@ -2,6 +2,16 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.9.0] — 2026-12-24
+
+### Added
+- **Salon & Parlour** (`geckox-salon`, keys `GXSP`), software for salons and beauty parlours: a cloud product with the plans `starter`, `pro` and `business`; a 7-day trial on `pro` only (migration `2026_12_24_019_salon_product_and_plans`). Its limits have their own fields in Plans: staff, branches, storage, and bridal packages with home service (blank = unlimited).
+- `tests/salon_check.php`, which also runs on GitHub.
+
+### Deploying
+- Take a database backup. Upload `app/AdminV2.php` and the new migration, then apply the database update (new rows only).
+- To take it back: archive the product in Products. Once a license was sold, do not delete the rows.
+
 ## [2.8.0] — 2026-12-24
 
 ### Added
