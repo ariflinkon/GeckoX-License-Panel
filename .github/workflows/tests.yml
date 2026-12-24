@@ -41,6 +41,7 @@ jobs:
       - run: php tests/jewel_check.php
       - run: php tests/travel_check.php
       - run: php tests/pharmacy_check.php
+      - run: php tests/mudi_check.php
       - run: php tests/migrations_check.php
       - name: Migrations on MariaDB
         run: php tests/migrations_check.php
