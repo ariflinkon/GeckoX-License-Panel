@@ -2,6 +2,16 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.13.0] — not released
+
+### Added
+- **Grocery & General Store POS** (`geckox-mudi`, keys `GXMD`): a cloud product with the plans `starter`, `business` and `enterprise`; a 14-day trial on `business` only and 7 extra days after the end (migration `2026_12_24_023_mudi_product_and_plans`). What a plan allows is edited in the POS itself. Grocery & Super Shop Pro is another product and stays as it is.
+- `tests/mudi_check.php`, which also runs on GitHub.
+
+### Deploying
+- Take a database backup. Upload the new migration, then apply the database update (new rows only).
+- To take it back: archive the product in Products. Once a license was sold, do not delete the rows.
+
 ## [2.12.0] — 2026-12-24
 
 ### Added
