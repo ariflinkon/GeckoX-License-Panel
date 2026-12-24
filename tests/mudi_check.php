@@ -117,7 +117,7 @@ $plans = array_column(db()::all('SELECT * FROM plans WHERE product_id = ? ORDER 
 $check('three plans, trial only on General store', array_map(fn ($p) => (int) $p['trial_days'], $plans) === ['starter' => 0, 'business' => 14, 'enterprise' => 0], $plans);
 $check('7 extra days after the end', array_unique(array_map(fn ($p) => (int) $p['grace_days'], array_values($plans))) === [7]);
 db()::q("UPDATE plans SET name = 'Edited' WHERE product_id = ? AND code = 'business'", [$pid]);
-$migration = require $root . '/database/migrations/2026_12_24_022_mudi_product_and_plans.php';
+$migration = require $root . '/database/migrations/2026_12_24_023_mudi_product_and_plans.php';
 $migration();
 $migration();
 $check('migration is safe to run again and keeps edits', db()::val("SELECT name FROM plans WHERE product_id = ? AND code = 'business'", [$pid]) === 'Edited'

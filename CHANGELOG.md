@@ -2,14 +2,25 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
-## [2.12.0] — not released
+## [2.13.0] — not released
 
 ### Added
-- **Grocery & General Store POS** (`geckox-mudi`, keys `GXMD`): a cloud product with the plans `starter`, `business` and `enterprise`; a 14-day trial on `business` only and 7 extra days after the end (migration `2026_12_24_022_mudi_product_and_plans`). What a plan allows is edited in the POS itself. Grocery & Super Shop Pro is another product and stays as it is.
+- **Grocery & General Store POS** (`geckox-mudi`, keys `GXMD`): a cloud product with the plans `starter`, `business` and `enterprise`; a 14-day trial on `business` only and 7 extra days after the end (migration `2026_12_24_023_mudi_product_and_plans`). What a plan allows is edited in the POS itself. Grocery & Super Shop Pro is another product and stays as it is.
 - `tests/mudi_check.php`, which also runs on GitHub.
 
 ### Deploying
 - Take a database backup. Upload the new migration, then apply the database update (new rows only).
+- To take it back: archive the product in Products. Once a license was sold, do not delete the rows.
+
+## [2.12.0] — 2026-12-24
+
+### Added
+- **Factory Production & Wages** (`geckox-karkhana`, keys `GXKM`), a cloud product with a mobile app: fifteen plans, `mobile`, `cloud` or `both` for up to 15, 25, 50, 100 or 150 active workers; a 7-day trial on `both-25` only (migration `2026_12_24_022_karkhana_product_and_plans`). The worker limit has its own field in Plans.
+- Store API: the order line `{"change_plan": "LIC-…", "plan": "…"}` moves a running subscription to another plan of the same product and keeps the end date. Used when a customer pays the difference for a bigger package.
+- `tests/karkhana_check.php`, which also runs on GitHub.
+
+### Deploying
+- Take a database backup. Upload `app/AdminV2.php`, `app/Store.php` and the new migration, then apply the database update (new rows only). Do this before geckox.net gets its update.
 - To take it back: archive the product in Products. Once a license was sold, do not delete the rows.
 
 ## [2.11.0] — not released

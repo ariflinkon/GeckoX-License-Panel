@@ -160,6 +160,7 @@ Call when an order is **paid**. Each line is delivered once: sending the same `o
 | `product` + `license: "renew:N"` | the same as `term:N` with `extend_existing` |
 | `product` + `plan` + `"extend_existing": true` | subscription bought again: a period is added to their running subscription of that product (and its plan is switched if you sell a different plan). Status `renewed` |
 | any new-license line + `"convert_trial": "LIC-…"` | **trial → paid upgrade**: if it is this customer's trial of the same product and not converted or revoked yet, that trial is upgraded: it becomes `converted`, its devices move to the new paid license (`converted_from_id` is set, it counts in the panel's Trial conversion report) and the line returns `issued` with the new key. Otherwise the field is ignored and the line issues normally. Device lines: `license` `lifetime` or `term:N`; server lines: `plan` (+ `months`) |
+| `"change_plan": "LIC-…"` + `plan` | **another plan in the middle of a term**: the running subscription moves to that plan of the same product, the end date stays, no period is added and no key is issued. The website charges the difference itself. Status `renewed` |
 | `convert` + (`license` or `plan`) | the strict form: `{"convert":"LIC-TRIAL…","license":"term:12"}` fails with `error` instead of issuing normally when the trial cannot be upgraded |
 | `qty` | 1–20; each unit becomes its own license (`line_id#1`, `line_id#2`, …) |
 

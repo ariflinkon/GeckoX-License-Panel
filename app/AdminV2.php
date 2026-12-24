@@ -61,6 +61,7 @@ final class AdminV2
         'geckox-pharmacy' => ['max_branches' => 'Branches', 'max_counters' => 'Counters', 'max_staff' => 'Staff'],
         'geckox-salon' => ['max_staff' => 'Staff', 'max_branches' => 'Branches', 'storage_gb' => 'Storage (GB)'],
         'geckox-diag' => ['bills_month' => 'Bills per month (going over never stops a counter)', 'max_branches' => 'Branches'],
+        'geckox-karkhana' => ['max_workers' => 'Active workers per month'],
     ];
 
     /** Yes/no entitlements shown as selects, per product code. */
