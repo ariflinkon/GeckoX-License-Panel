@@ -58,6 +58,7 @@ final class AdminV2
         'geckox-jewel' => ['max_items' => 'Tagged pieces in stock', 'max_staff' => 'Staff', 'max_branches' => 'Branches', 'storage_gb' => 'Storage (GB)',
             'channel_messages_month' => 'Messages through GeckoX per month', 'assist_reads_month' => 'Assistant readings per month'],
         'geckox-travel' => ['max_users' => 'Users', 'max_batches' => 'Batches that are not closed yet', 'storage_gb' => 'Storage (GB)', 'messages_month' => 'Messages per month'],
+        'geckox-pharmacy' => ['max_branches' => 'Branches', 'max_counters' => 'Counters', 'max_staff' => 'Staff'],
     ];
 
     /** Yes/no entitlements shown as selects, per product code. */
@@ -69,6 +70,7 @@ final class AdminV2
         'geckox-rent' => ['own_brand' => 'Own logo and no GeckoX mark', 'tax_file' => 'Tax file', 'co_owners' => 'Co-owners', 'building_fund' => 'Building fund', 'service_business' => 'Service business (many owners, commission)'],
         'geckox-jewel' => ['own_brand' => 'Own logo and no GeckoX mark', 'karigar' => 'Karigars, hallmarking and job cards', 'customer_page' => "Customer's private page and rate alert", 'wholesale' => 'Wholesale (two balances, approval, rate fixing)',
             'pawn_ledger' => 'Pledge ledger (legal lock, keep off)', 'saving_scheme' => 'Gold saving scheme (legal lock, keep off)'],
+        'geckox-pharmacy' => ['wholesale' => 'Wholesale', 'delivery' => 'Home delivery', 'central_buying' => 'Central buying and comparing branches'],
     ];
 
     /** @return array{0: array<string, string>, 1: array<string, string>} limit fields and flag fields for a product */
