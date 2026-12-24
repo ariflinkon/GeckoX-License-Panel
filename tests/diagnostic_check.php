@@ -125,7 +125,7 @@ $check('what each package opens', array_map(fn ($e) => [$e['chamber'], $e['lab']
     === ['chamber-s' => [true, false, false], 'diagnostic-s' => [true, true, false], 'both-s' => [true, true, true]], $ents);
 $check('nothing about the safety of patients can be switched off', !array_intersect(array_keys($ents['both-m']), ['critical', 'signature', 'identity', 'delta', 'corrections', 'export', 'backup']));
 db()::q("UPDATE plans SET name = 'Pro edited' WHERE product_id = ? AND code = 'both-m'", [$pid]);
-$migration = require $root . '/database/migrations/2026_12_24_020_diagnostic_product_and_plans.php';
+$migration = require $root . '/database/migrations/2026_12_24_021_diagnostic_product_and_plans.php';
 $migration();
 $migration();
 $check('migration is safe to run again and keeps edits', db()::val("SELECT name FROM plans WHERE product_id = ? AND code = 'both-m'", [$pid]) === 'Pro edited'
