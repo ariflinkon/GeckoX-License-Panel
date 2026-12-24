@@ -122,7 +122,7 @@ $check('entitlement keys and values follow the panel rules', array_reduce($ents,
 $check('staff, branches, storage and bridal of each plan', array_map(fn ($e) => [$e['max_staff'], $e['max_branches'], $e['storage_gb'], $e['bridal']], $ents)
     === ['starter' => [3, 1, 1, false], 'pro' => [12, 1, 5, true], 'business' => [null, null, 20, true]], $ents);
 db()::q("UPDATE plans SET name = 'Pro edited' WHERE product_id = ? AND code = 'pro'", [$pid]);
-$migration = require $root . '/database/migrations/2026_12_24_019_salon_product_and_plans.php';
+$migration = require $root . '/database/migrations/2026_12_24_020_salon_product_and_plans.php';
 $migration();
 $migration();
 $check('migration is safe to run again and keeps edits', db()::val("SELECT name FROM plans WHERE product_id = ? AND code = 'pro'", [$pid]) === 'Pro edited'

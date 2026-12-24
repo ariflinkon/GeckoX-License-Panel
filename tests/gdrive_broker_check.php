@@ -170,7 +170,7 @@ $cb = static fn (array $q, string $cookie = '') => $http('GET', "$base/portal/gd
 $r = $cb(['state' => $state, 'code' => 'good-code']);
 $check('callback without the browser cookie → refused, link not stored', $r['status'] === 400 && str_contains($r['body'], 'same browser')
     && !db()::one('SELECT id FROM device_gdrive_links'), $r['status']);
-$r = $cb(['state' => 'x' . substr($state, 1), 'code' => 'good-code'], $cookie);
+$r = $cb(['state' => ($state[0] === 'x' ? 'y' : 'x') . substr($state, 1), 'code' => 'good-code'], $cookie);
 $check('callback with a changed state → "Link not valid"', $r['status'] === 400 && str_contains($r['body'], 'Link not valid'));
 
 // ---------------------------------------------------------------- denied at Google
