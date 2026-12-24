@@ -124,7 +124,7 @@ foreach (['mobile', 'cloud', 'both'] as $package) {
 $check('three packages with five steps of workers', array_map(fn ($p) => json_decode($p['entitlements'], true)['max_workers'], $plans) === $codes, array_keys($plans));
 $check('trial only on both-25', array_filter(array_map(fn ($p) => (int) $p['trial_days'], $plans)) === ['both-25' => 7]);
 db()::q("UPDATE plans SET name = 'Edited' WHERE product_id = ? AND code = 'both-25'", [$pid]);
-$migration = require $root . '/database/migrations/2026_12_24_019_karkhana_product_and_plans.php';
+$migration = require $root . '/database/migrations/2026_12_24_020_karkhana_product_and_plans.php';
 $migration();
 $migration();
 $check('migration is safe to run again and keeps edits', db()::val("SELECT name FROM plans WHERE product_id = ? AND code = 'both-25'", [$pid]) === 'Edited'
