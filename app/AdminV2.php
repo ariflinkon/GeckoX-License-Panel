@@ -61,6 +61,7 @@ final class AdminV2
         'geckox-pharmacy' => ['max_branches' => 'Branches', 'max_counters' => 'Counters', 'max_staff' => 'Staff'],
         'geckox-salon' => ['max_staff' => 'Staff', 'max_branches' => 'Branches', 'storage_gb' => 'Storage (GB)'],
         'geckox-diag' => ['bills_month' => 'Bills per month (going over never stops a counter)', 'max_branches' => 'Branches'],
+        'geckox-farm' => ['max_birds' => 'Birds', 'max_cattle' => 'Cattle, goats and sheep', 'max_batches' => 'Running batches', 'max_contract_farms' => 'Contract farms (dealer and company)'],
     ];
 
     /** Yes/no entitlements shown as selects, per product code. */
@@ -75,6 +76,7 @@ final class AdminV2
         'geckox-pharmacy' => ['wholesale' => 'Wholesale', 'delivery' => 'Home delivery', 'central_buying' => 'Central buying and comparing branches'],
         'geckox-salon' => ['bridal' => 'Bridal packages and home service'],
         'geckox-diag' => ['chamber' => "Doctors' chamber", 'lab' => 'Laboratory and imaging', 'clinic' => 'Clinic with beds', 'machines' => 'Connection to laboratory machines', 'auto_messages' => 'Messages that go by themselves', 'reading_ai' => 'Reading of papers by a service (off until one is connected)'],
+        'geckox-farm' => ['dealer_panel' => 'Panel for dealers and companies'],
     ];
 
     /** @return array{0: array<string, string>, 1: array<string, string>} limit fields and flag fields for a product */
