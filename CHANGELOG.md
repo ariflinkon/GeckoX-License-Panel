@@ -2,6 +2,16 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.15.0] — 2026-12-26
+
+### Added
+- **Vehicle Owner Manager** (`geckox-gari`, keys `GXGM`), software for owners of auto-rickshaws, trucks and rental cars: a cloud product with the plans `free` (1 vehicle), `starter` (5), `pro` (20) and `business` (no limit); a 14-day trial of `pro` and 7 extra days after the end (migration `2026_12_26_025_gari_product_and_plans`). Its limits and options have their own fields in Plans.
+- `tests/gari_check.php`, which also runs on GitHub.
+
+### Deploying
+- Take a database backup. Upload `app/AdminV2.php` and the new migration, then apply the database update (new rows only). Do this before geckox.net gets its update.
+- To take it back: archive the product in Products. Once a license was sold, do not delete the rows.
+
 ## [2.14.0] — 2026-12-25
 
 ### Added

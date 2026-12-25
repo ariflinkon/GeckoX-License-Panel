@@ -63,6 +63,7 @@ final class AdminV2
         'geckox-diag' => ['bills_month' => 'Bills per month (going over never stops a counter)', 'max_branches' => 'Branches'],
         'geckox-karkhana' => ['max_workers' => 'Active workers per month'],
         'geckox-farm' => ['max_birds' => 'Birds', 'max_cattle' => 'Cattle, goats and sheep', 'max_batches' => 'Running batches', 'max_contract_farms' => 'Contract farms (dealer and company)'],
+        'geckox-gari' => ['max_vehicles' => 'Vehicles', 'max_users' => 'Users', 'max_branches' => 'Garages and branches', 'storage_gb' => 'Storage (GB)'],
     ];
 
     /** Yes/no entitlements shown as selects, per product code. */
@@ -78,6 +79,7 @@ final class AdminV2
         'geckox-salon' => ['bridal' => 'Bridal packages and home service'],
         'geckox-diag' => ['chamber' => "Doctors' chamber", 'lab' => 'Laboratory and imaging', 'clinic' => 'Clinic with beds', 'machines' => 'Connection to laboratory machines', 'auto_messages' => 'Messages that go by themselves', 'reading_ai' => 'Reading of papers by a service (off until one is connected)'],
         'geckox-farm' => ['dealer_panel' => 'Panel for dealers and companies'],
+        'geckox-gari' => ['driver_app' => 'App for drivers', 'gps' => 'GPS and map'],
     ];
 
     /** @return array{0: array<string, string>, 1: array<string, string>} limit fields and flag fields for a product */
