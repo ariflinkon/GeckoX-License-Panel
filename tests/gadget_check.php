@@ -119,7 +119,7 @@ $ents = array_map(fn ($p) => json_decode($p['entitlements'], true), $plans);
 $check('where each plan runs', array_column($ents, 'platforms') === [['android', 'ios'], ['web'], ['web', 'android', 'ios']], $ents);
 $check('people, devices and storage', array_column($ents, 'max_users') === [3, 5, 15] && array_column($ents, 'max_devices') === [3, 5, 15] && array_column($ents, 'storage_gb') === [2, 5, 10], $ents);
 db()::q("UPDATE plans SET name = 'Edited' WHERE product_id = ? AND code = 'both'", [$pid]);
-$migration = require $root . '/database/migrations/2026_12_26_026_gadget_product_and_plans.php';
+$migration = require $root . '/database/migrations/2026_12_28_027_gadget_product_and_plans.php';
 $migration();
 $migration();
 $check('migration is safe to run again and keeps edits', db()::val("SELECT name FROM plans WHERE product_id = ? AND code = 'both'", [$pid]) === 'Edited'

@@ -64,6 +64,7 @@ final class AdminV2
         'geckox-karkhana' => ['max_workers' => 'Active workers per month'],
         'geckox-farm' => ['max_birds' => 'Birds', 'max_cattle' => 'Cattle, goats and sheep', 'max_batches' => 'Running batches', 'max_contract_farms' => 'Contract farms (dealer and company)'],
         'geckox-gari' => ['max_vehicles' => 'Vehicles', 'max_users' => 'Users', 'max_branches' => 'Garages and branches', 'storage_gb' => 'Storage (GB)'],
+        'geckox-dorji' => ['max_users' => 'Staff who sign in', 'max_branches' => 'Branches', 'storage_gb' => 'Storage (GB)', 'orders_month' => 'New orders per month'],
         'geckox-gadget' => ['max_branches' => 'Branches', 'max_users' => 'People', 'max_devices' => 'Phones and computers', 'storage_gb' => 'Storage (GB)'],
     ];
 
@@ -81,6 +82,7 @@ final class AdminV2
         'geckox-diag' => ['chamber' => "Doctors' chamber", 'lab' => 'Laboratory and imaging', 'clinic' => 'Clinic with beds', 'machines' => 'Connection to laboratory machines', 'auto_messages' => 'Messages that go by themselves', 'reading_ai' => 'Reading of papers by a service (off until one is connected)'],
         'geckox-farm' => ['dealer_panel' => 'Panel for dealers and companies'],
         'geckox-gari' => ['driver_app' => 'App for drivers', 'gps' => 'GPS and map'],
+        'geckox-dorji' => ['showroom' => 'Online showroom', 'bulk' => 'Uniforms and bulk orders', 'stock' => 'Cloth and stock'],
     ];
 
     /** @return array{0: array<string, string>, 1: array<string, string>} limit fields and flag fields for a product */
