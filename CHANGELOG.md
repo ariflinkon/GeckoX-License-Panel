@@ -2,6 +2,16 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.18.0] — 2026-12-26
+
+### Added
+- **Restaurant & Fast Food** (`geckox-resto`, keys `GXRS`), software for restaurants, fast food, cafes, food carts and cloud kitchens: a cloud product with the plans `mobile`, `web` and `both`; a 14-day trial of `both` and 7 extra days after the end (migration `2026_12_29_028_resto_product_and_plans`). Its limits have their own fields in Plans; where a package runs is in `platforms`.
+- `tests/resto_check.php`, which also runs on GitHub.
+
+### Deploying
+- Take a database backup. Upload `app/AdminV2.php` and the new migration, then apply the database update (new rows only). Do this before geckox.net gets its update.
+- To take it back: archive the product in Products. Once a license was sold, do not delete the rows.
+
 ## [2.17.0] — 2026-12-26
 
 ### Added

@@ -66,6 +66,7 @@ final class AdminV2
         'geckox-gari' => ['max_vehicles' => 'Vehicles', 'max_users' => 'Users', 'max_branches' => 'Garages and branches', 'storage_gb' => 'Storage (GB)'],
         'geckox-dorji' => ['max_users' => 'Staff who sign in', 'max_branches' => 'Branches', 'storage_gb' => 'Storage (GB)', 'orders_month' => 'New orders per month'],
         'geckox-gadget' => ['max_branches' => 'Branches', 'max_users' => 'People', 'max_devices' => 'Phones and computers', 'storage_gb' => 'Storage (GB)'],
+        'geckox-resto' => ['max_branches' => 'Branches', 'max_users' => 'People', 'max_devices' => 'Phones and computers', 'storage_gb' => 'Storage (GB)'],
     ];
 
     /** Yes/no entitlements shown as selects, per product code. */
