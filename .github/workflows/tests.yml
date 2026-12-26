@@ -50,6 +50,7 @@ jobs:
       - run: php tests/dorji_check.php
       - run: php tests/gadget_check.php
       - run: php tests/resto_check.php
+      - run: php tests/academy_check.php
       - run: php tests/migrations_check.php
       - name: Migrations on MariaDB
         run: php tests/migrations_check.php

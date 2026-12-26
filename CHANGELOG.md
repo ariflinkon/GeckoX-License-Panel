@@ -2,6 +2,16 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.19.0] — 2026-12-26
+
+### Added
+- **School, Madrasa & Coaching** (`geckox-academy`, keys `GXAC`), software for kindergartens, schools, madrasas and coaching centres: a cloud product with 36 plans, `{kg|school|madrasa|coaching}-{mobile|web|both}-{s|m|l}`, so each kind can have prices of its own. The size is the number of students (`max_students`). A 14-day trial of `…-both-m` and 7 extra days after the end (migration `2026_12_29_029_academy_product_and_plans`).
+- `tests/academy_check.php`, which also runs on GitHub.
+
+### Deploying
+- Take a database backup. Upload `app/AdminV2.php` and the new migration, then apply the database update (new rows only). Do this before geckox.net gets its update.
+- To take it back: archive the product in Products. Once a license was sold, do not delete the rows.
+
 ## [2.18.0] — 2026-12-26
 
 ### Added
