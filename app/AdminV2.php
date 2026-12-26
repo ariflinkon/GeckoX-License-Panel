@@ -64,6 +64,7 @@ final class AdminV2
         'geckox-karkhana' => ['max_workers' => 'Active workers per month'],
         'geckox-farm' => ['max_birds' => 'Birds', 'max_cattle' => 'Cattle, goats and sheep', 'max_batches' => 'Running batches', 'max_contract_farms' => 'Contract farms (dealer and company)'],
         'geckox-gari' => ['max_vehicles' => 'Vehicles', 'max_users' => 'Users', 'max_branches' => 'Garages and branches', 'storage_gb' => 'Storage (GB)'],
+        'geckox-gadget' => ['max_branches' => 'Branches', 'max_users' => 'People', 'max_devices' => 'Phones and computers', 'storage_gb' => 'Storage (GB)'],
     ];
 
     /** Yes/no entitlements shown as selects, per product code. */
