@@ -48,6 +48,7 @@ jobs:
       - run: php tests/farm_check.php
       - run: php tests/gari_check.php
       - run: php tests/dorji_check.php
+      - run: php tests/gadget_check.php
       - run: php tests/migrations_check.php
       - name: Migrations on MariaDB
         run: php tests/migrations_check.php
