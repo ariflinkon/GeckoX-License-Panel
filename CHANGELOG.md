@@ -2,6 +2,14 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.19.1] — 2026-12-27
+
+### Changed
+- **GeckoX Site Log** is called **Construction Management**: customers of geckox.net read this name beside their subscription. The product code `geckox-sitelog`, the key prefix `GXSL`, plans and licenses stay (migration `2026_12_30_030_construction_management_name`). A name changed by hand is kept.
+
+### Deploying
+- Take a database backup, upload the new migration and apply the database update. One product row changes.
+
 ## [2.19.0] — 2026-12-26
 
 ### Added
