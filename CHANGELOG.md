@@ -2,6 +2,10 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.20.0] — 2026-12-28
+
+- New product ChamberDesk (`geckox-chamber`) with Mobile, Cloud and Mobile + Cloud plans (migration 031).
+
 ## [2.19.1] — 2026-12-27
 
 ### Changed
