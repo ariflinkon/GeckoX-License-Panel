@@ -2,6 +2,16 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.22.0] — 2026-12-28
+
+### Added
+- **SajGhor** (`geckox-cosmetics`, keys `GXCS`), software for cosmetics and fancy shops, wholesalers, Facebook sellers and importers: a cloud product with the plans `mobile`, `web` and `both`; a 14-day trial of `both` and 7 extra days after the end (migration `2027_01_02_033_cosmetics_product_and_plans`). Its limits have their own fields in Plans; where a package runs is in `platforms`. 2.21.0 is the version of Garage & Parts Manager.
+- `tests/cosmetics_check.php`, which also runs on GitHub.
+
+### Deploying
+- Take a database backup. Upload `app/AdminV2.php` and the new migration, then apply the database update (new rows only). Do this before geckox.net gets its update.
+- To take it back: archive the product in Products. Once a license was sold, do not delete the rows.
+
 ## [2.20.0] — 2026-12-28
 
 - New product ChamberDesk (`geckox-chamber`) with Mobile, Cloud and Mobile + Cloud plans (migration 031).
