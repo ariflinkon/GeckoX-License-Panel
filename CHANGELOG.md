@@ -2,6 +2,16 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.21.0] — 2026-12-28
+
+### Added
+- **Garage & Parts Manager** (`geckox-garage`, keys `GXGR`), software for motorcycle and car garages, service centres and parts shops: a cloud product with the plans `mobile`, `web` and `both`; a 14-day trial of `both` and 7 extra days after the end (migration `2027_01_01_032_garage_product_and_plans`). Its limits have their own fields in Plans; where a package runs is in `platforms`.
+- `tests/garage_check.php`, which also runs on GitHub.
+
+### Deploying
+- Take a database backup. Upload `app/AdminV2.php` and the new migration, then apply the database update (new rows only). Do this before geckox.net gets its update.
+- To take it back: archive the product in Products. Once a license was sold, do not delete the rows.
+
 ## [2.20.0] — 2026-12-28
 
 - New product ChamberDesk (`geckox-chamber`) with Mobile, Cloud and Mobile + Cloud plans (migration 031).
