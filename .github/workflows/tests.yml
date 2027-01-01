@@ -53,6 +53,7 @@ jobs:
       - run: php tests/academy_check.php
       - run: php tests/garage_check.php
       - run: php tests/cosmetics_check.php
+      - run: php tests/agri_check.php
       - run: php tests/migrations_check.php
       - name: Migrations on MariaDB
         run: php tests/migrations_check.php

@@ -2,6 +2,16 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.23.0] — 2027-01-02
+
+### Added
+- **KrishiGhor** (`geckox-agri`, keys `GXAG`), software for fertilizer dealers, card-holding retailers, and seed and pesticide shops: a cloud product with the plans `mobile`, `web` and `both`; a 14-day trial of `both` and 7 extra days after the end (migration `2027_01_03_034_agri_product_and_plans`). Its limits have their own fields in Plans; where a package runs is in `platforms`.
+- `tests/agri_check.php`, which also runs on GitHub.
+
+### Deploying
+- Take a database backup. Upload `app/AdminV2.php` and the new migration, then apply the database update (new rows only). Do this before geckox.net gets its update.
+- To take it back: archive the product in Products. Once a license was sold, do not delete the rows.
+
 ## [2.22.0] — 2026-12-28
 
 ### Added
