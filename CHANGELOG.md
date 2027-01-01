@@ -2,6 +2,45 @@
 
 Semantic versioning. The code as received on 2026-11-04 is recorded as **1.0.0**.
 
+## [2.24.0] — 2027-01-02
+
+### Added
+- **Rice Mill Manager** (`geckox-mill`, keys `GXRM`), software for auto and husking rice mills, chatals, mills that work for a fee, paddy arots and rice wholesalers: a cloud product with the plans `mobile`, `web` and `both`; a 14-day trial of `both` and 7 extra days after the end (migration `2027_01_04_035_mill_product_and_plans`). Its limits have their own fields in Plans; where a package runs is in `platforms`.
+- `tests/mill_check.php`, which also runs on GitHub.
+
+### Deploying
+- Take a database backup. Upload `app/AdminV2.php` and the new migration, then apply the database update (new rows only). Do this before geckox.net gets its update.
+- To take it back: archive the product in Products. Once a license was sold, do not delete the rows.
+
+## [2.23.0] — 2027-01-02
+
+### Added
+- **KrishiGhor** (`geckox-agri`, keys `GXAG`), software for fertilizer dealers, card-holding retailers, and seed and pesticide shops: a cloud product with the plans `mobile`, `web` and `both`; a 14-day trial of `both` and 7 extra days after the end (migration `2027_01_03_034_agri_product_and_plans`). Its limits have their own fields in Plans; where a package runs is in `platforms`.
+- `tests/agri_check.php`, which also runs on GitHub.
+
+### Deploying
+- Take a database backup. Upload `app/AdminV2.php` and the new migration, then apply the database update (new rows only). Do this before geckox.net gets its update.
+- To take it back: archive the product in Products. Once a license was sold, do not delete the rows.
+
+## [2.22.0] — 2026-12-28
+
+### Added
+- **SajGhor** (`geckox-cosmetics`, keys `GXCS`), software for cosmetics and fancy shops, wholesalers, Facebook sellers and importers: a cloud product with the plans `mobile`, `web` and `both`; a 14-day trial of `both` and 7 extra days after the end (migration `2027_01_02_033_cosmetics_product_and_plans`). Its limits have their own fields in Plans; where a package runs is in `platforms`. 2.21.0 is the version of Garage & Parts Manager.
+- `tests/cosmetics_check.php`, which also runs on GitHub.
+
+### Deploying
+- Take a database backup. Upload `app/AdminV2.php` and the new migration, then apply the database update (new rows only). Do this before geckox.net gets its update.
+
+## [2.21.0] — 2026-12-28
+
+### Added
+- **Garage & Parts Manager** (`geckox-garage`, keys `GXGR`), software for motorcycle and car garages, service centres and parts shops: a cloud product with the plans `mobile`, `web` and `both`; a 14-day trial of `both` and 7 extra days after the end (migration `2027_01_01_032_garage_product_and_plans`). Its limits have their own fields in Plans; where a package runs is in `platforms`.
+- `tests/garage_check.php`, which also runs on GitHub.
+
+### Deploying
+- Take a database backup. Upload `app/AdminV2.php` and the new migration, then apply the database update (new rows only). Do this before geckox.net gets its update.
+- To take it back: archive the product in Products. Once a license was sold, do not delete the rows.
+
 ## [2.20.0] — 2026-12-28
 
 - New product ChamberDesk (`geckox-chamber`) with Mobile, Cloud and Mobile + Cloud plans (migration 031).
