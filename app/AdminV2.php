@@ -71,6 +71,7 @@ final class AdminV2
         'geckox-garage' => ['max_branches' => 'Branches', 'max_users' => 'People', 'max_devices' => 'Phones and computers', 'storage_gb' => 'Storage (GB)'],
         'geckox-cosmetics' => ['max_products' => 'Products and shades', 'max_branches' => 'Branches', 'max_users' => 'People', 'max_devices' => 'Phones and computers', 'storage_gb' => 'Storage (GB)'],
         'geckox-agri' => ['max_products' => 'Products', 'max_branches' => 'Branches', 'max_users' => 'People', 'max_devices' => 'Phones and computers', 'storage_gb' => 'Storage (GB)'],
+        'geckox-mill' => ['max_branches' => 'Branches', 'max_users' => 'People', 'max_devices' => 'Phones and computers', 'storage_gb' => 'Storage (GB)'],
     ];
 
     /** Yes/no entitlements shown as selects, per product code. */

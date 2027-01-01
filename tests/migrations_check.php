@@ -138,7 +138,7 @@ $again = static function () use ($new): void {
         Db::q('DELETE FROM schema_migrations WHERE version = ?', [$version]);
     }
 };
-$expect = ['plans' => 120, 'products' => 20];                       // Site Log, Construction Estimate Pack, Landlord & Rent Manager, Jewellery Shop Manager, Travel, Pharmacy Counter, Salon & Parlour, Diagnostic & Clinic, Factory Production & Wages, Grocery & General Store POS, Farm, Vehicle Owner Manager, Dorji & Tailors, Mobile Shop Manager, Restaurant & Fast Food, School, Madrasa & Coaching, ChamberDesk, Garage & Parts Manager, SajGhor, and KrishiGhor
+$expect = ['plans' => 123, 'products' => 21];                       // Site Log, Construction Estimate Pack, Landlord & Rent Manager, Jewellery Shop Manager, Travel, Pharmacy Counter, Salon & Parlour, Diagnostic & Clinic, Factory Production & Wages, Grocery & General Store POS, Farm, Vehicle Owner Manager, Dorji & Tailors, Mobile Shop Manager, Restaurant & Fast Food, School, Madrasa & Coaching, ChamberDesk, Garage & Parts Manager, SajGhor, KrishiGhor, and Rice Mill Manager
 foreach (['first', 'second'] as $time) {
     $again();
     $ran = Migrator::run();
